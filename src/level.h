@@ -43,6 +43,13 @@ public:
     // (walking to the op==0 terminator) = the active hit-zone mask.
     uint32_t activeZones(uint32_t nodeOff) const;
 
+    // Map a crosshair (x,y) to a hit-zone code, gated by the node's active mask.
+    // Verbatim port of qte_classify_zone@0x10f80 (SHOCK.LE). Screen is partitioned
+    // x{0x14,0x50,0xa0,0xef,300}, y{9,0xbf}; returns 0x101/0x102/0x104/0x108/0x110/
+    // 0x120/0x140 or 0 (no hit). A fired shot "hits the target" when this returns a
+    // zone that the current node declares active AND carries a branch target.
+    static uint32_t classifyZone(int x, int y, uint32_t activeMask);
+
     // Human-readable graph dump (cross-checks the parser against the Python crack).
     void dump(int maxFightNodes = 24) const;
 

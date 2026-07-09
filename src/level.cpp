@@ -49,6 +49,37 @@ uint32_t Level::activeZones(uint32_t nodeOff) const {
     return mask;
 }
 
+// Verbatim port of qte_classify_zone@0x10f80. The branch tree is the spec; do not
+// "simplify" it - the column/corner gating is exact game behavior.
+uint32_t Level::classifyZone(int x, int y, uint32_t m) {
+    if (x < 0x14) {                                  // left edge column
+        if (m & 0x102) return 0x102;
+        if ((m & 0x120) && y <= 9) return 0x120;     // top-left corner
+        if ((m & 0x140) && y >= 0xbf) return 0x140;  // bottom-left corner
+        return 0;
+    } else if (x < 0x50 || x > 0x9f) {
+        if (x < 0xa0 || x > 0xef) {
+            if (x < 300) return 0;                   // [0x14,0x50) and [0xf0,300): dead columns
+            if (m & 0x104) return 0x104;             // right edge (x>=300)
+            if ((m & 0x120) && y <= 9) return 0x120;
+            if ((m & 0x140) && y >= 0xbf) return 0x140;
+            return 0;
+        } else {                                     // x in [0xa0,0xef]: center-right band
+            if ((m & 0x120) && y <= 9) return 0x120;
+            if ((m & 0x140) && y >= 0xbf) return 0x140;
+            if (m & 0x101) return 0x101;
+            if (m & 0x110) return 0x110;
+            return 0;
+        }
+    } else {                                         // x in [0x50,0xa0): center-left band
+        if (m & 0x108) return 0x108;
+        if ((m & 0x120) && y <= 9) return 0x120;
+        if ((m & 0x140) && y >= 0xbf) return 0x140;
+        if (m & 0x101) return 0x101;
+        return 0;
+    }
+}
+
 static const char* zoneName(uint16_t op) {
     switch (op) {
         case 0x100: return "Z_ANY";

@@ -80,6 +80,34 @@ static int playLoop(Fmv& fmv) {
 }
 
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::strcmp(argv[1], "--zonetest") == 0) {
+        struct Case { int x, y; uint32_t mask, want; };
+        // masks are low-byte-only (activeZones ORs op & 0xff): bit0=0x101, bit1=0x102,
+        // bit2=0x104, bit3=0x108, bit4=0x110, bit5=0x120, bit6=0x140. Z_ANY(0x100)=0.
+        const Case cases[] = {
+            {10, 100, 0x02, 0x102},    // left edge, 0x102 active
+            {100, 100, 0x08, 0x108},   // center-left band, 0x108 active
+            {200, 100, 0x01, 0x101},   // center-right band, 0x101 active (checked before 0x110)
+            {200, 100, 0x10, 0x110},   // center-right, only 0x110 active
+            {310, 100, 0x04, 0x104},   // right edge, 0x104 active
+            {30, 100, 0x7f, 0},        // dead column [0x14,0x50), all active
+            {250, 100, 0x7f, 0},       // dead column [0xf0,300)
+            {100, 5, 0x20, 0x120},     // top corner, 0x120 active
+            {100, 195, 0x40, 0x140},   // bottom corner, 0x140 active
+        };
+        int fail = 0;
+        for (auto& c : cases) {
+            uint32_t got = Level::classifyZone(c.x, c.y, c.mask);
+            bool ok = got == c.want;
+            if (!ok) fail++;
+            std::printf("  zone(%3d,%3d, mask=0x%03x) = 0x%03x  want 0x%03x  %s\n",
+                        c.x, c.y, c.mask, got, c.want, ok ? "ok" : "FAIL");
+        }
+        std::printf("%s (%d/%zu)\n", fail ? "FAIL" : "PASS", (int)(sizeof(cases)/sizeof(cases[0])) - fail,
+                    sizeof(cases) / sizeof(cases[0]));
+        return fail ? 1 : 0;
+    }
+
     if (argc >= 4 && std::strcmp(argv[1], "--dump") == 0) {
         Level lvl;
         if (!lvl.load(argv[2], argv[3])) { std::fprintf(stderr, "load failed\n"); return 1; }
