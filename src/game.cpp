@@ -91,9 +91,9 @@ struct Assets {
 };
 
 // Representative screen center for a zone's low-byte region, from qte_classify_zone
-// geometry (x bands 0x14/0x50/0xa0/0xef/300; y corners 9/0xbf). HEURISTIC positions
-// for drawing the nav marker - verify placement on screen.
-void zoneCenter(uint16_t low, int& x, int& y) {
+// geometry (x bands 0x14/0x50/0xa0/0xef/300; y corners 9/0xbf). Kept for the pending
+// hover-cursor-change work.
+[[maybe_unused]] void zoneCenter(uint16_t low, int& x, int& y) {
     x = Fmv::WIDTH / 2; y = Fmv::HEIGHT / 2;
     switch (low) {
         case 0x02: x = 18;  y = 100; break;   // left
@@ -151,12 +151,16 @@ void present(Ctx& c, std::vector<uint8_t>& rgba, const Beat& b, int tick, float 
             o[0] = (uint8_t)(128 + o[0] / 2); o[1] /= 4; o[2] /= 4;
         }
     drawHud(rgba.data(), *c.assets, *c.health, c.maxHealth);
-    // Nav markers: animated DIRx cursor at each live zone's screen region ("go here").
-    if (c.assets->haveDir)
-        for (const Zone& z : b.zones) {
-            int zx, zy; zoneCenter(z.low, zx, zy);
-            c.assets->dir[(tick / 3) % 16].blit(rgba.data(), Fmv::WIDTH, Fmv::HEIGHT, zx, zy, c.assets->pal);
-        }
+    // DEBUG overlay: green-tint every pixel that qte_classify_zone would register as a
+    // hit for this node's active mask = the exact hittable target region(s). Lets us
+    // validate zone geometry against where the on-screen target actually is.
+    if (b.mask)
+        for (int y = 0; y < Fmv::HEIGHT; y++)
+            for (int x = 0; x < Fmv::WIDTH; x++)
+                if (Level::classifyZone(x, y, b.mask)) {
+                    uint8_t* o = rgba.data() + (y * Fmv::WIDTH + x) * 4;
+                    o[1] = (uint8_t)(o[1] / 2 + 128);   // boost green, keep image visible
+                }
     if (shield && c.assets->haveShield)
         c.assets->shield.blit(rgba.data(), Fmv::WIDTH, Fmv::HEIGHT, (int)lx, (int)ly, c.assets->pal);
     SDL_UpdateTexture(c.tex, nullptr, rgba.data(), Fmv::WIDTH * 4);
