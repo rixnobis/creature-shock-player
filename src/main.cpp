@@ -8,6 +8,7 @@
 #include "fmv.h"
 #include "level.h"
 #include "game.h"
+#include "sprite.h"
 #include <SDL3/SDL.h>
 #include <cstdio>
 #include <cstring>
@@ -106,6 +107,28 @@ int main(int argc, char** argv) {
         }
         std::printf("%s (%d/%zu)\n", fail ? "FAIL" : "PASS", (int)(sizeof(cases)/sizeof(cases[0])) - fail,
                     sizeof(cases) / sizeof(cases[0]));
+        return fail ? 1 : 0;
+    }
+
+    if (argc >= 3 && std::strcmp(argv[1], "--sprtest") == 0) {
+        // --sprtest <CRSHOCK_dir> : load known assets, check byte-verified dimensions
+        std::string dir = argv[2];
+        struct Want { const char* rel; int w, h; };
+        const Want want[] = {
+            {"/SPR/PANEL.SPR", 127, 51}, {"/SPR/DIR0.SPR", 25, 21}, {"/SPR/SHIELD.SPR", 25, 21},
+        };
+        int fail = 0;
+        Palette pal;
+        bool pok = pal.load(dir + "/PAL/DEFAULT.PAL");
+        std::printf("  DEFAULT.PAL load: %s\n", pok ? "ok" : "FAIL");
+        if (!pok) fail++;
+        for (auto& w : want) {
+            Sprite s;
+            bool ok = s.load(dir + w.rel) && s.w() == w.w && s.h() == w.h;
+            if (!ok) fail++;
+            std::printf("  %-16s %dx%d (want %dx%d) %s\n", w.rel, s.w(), s.h(), w.w, w.h, ok ? "ok" : "FAIL");
+        }
+        std::printf("%s\n", fail ? "FAIL" : "PASS");
         return fail ? 1 : 0;
     }
 
