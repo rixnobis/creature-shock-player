@@ -1,0 +1,10 @@
+# build output
+/build/
+*.o
+*.obj
+
+# editor / OS cruft
+*.swp
+*~
+.DS_Store
+compile_commands.json

@@ -1,0 +1,58 @@
+// Creature Shock FMV (.DAT/.AVS) streaming decoder.
+// Ports the byte-verified codec from fmvdump.c into a streaming class: opens a
+// container, steps it block-by-block, decodes VQ video onto a persistent 8bpp
+// framebuffer, tracks the palette, and accumulates the muxed PCM audio.
+//
+// Format (all little-endian), proven against real disc files:
+//   20-byte header: magic 0x5777, w, h, bpp, fps, block_count, ...
+//   stream = chain of blocks; each block = records + [u16 has_next][u16 next_size]
+//   record = [u16 tag][u16 size incl. header][payload]
+//   tags: 0x100 intra VQ, 0x101/2/3 delta VQ, 0x200 PCM, 0x300 palette,
+//         0x400/0x401 overlay cels (ignored here)
+#pragma once
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+class Fmv {
+public:
+    static constexpr int FB_STRIDE = 320;   // framebuffer pitch in pixels
+    static constexpr int WIDTH = 318;        // active image
+    static constexpr int HEIGHT = 198;
+
+    ~Fmv() { close(); }
+
+    bool open(const std::string& path);
+    void close();
+
+    // Advance until the next video frame is presented. Returns false at EOF.
+    bool nextFrame();
+
+    // Convert the current 8bpp framebuffer through the palette into WIDTH*HEIGHT
+    // RGBA (bytes R,G,B,A) at `out` (must hold WIDTH*HEIGHT*4 bytes).
+    void toRGBA(uint8_t* out) const;
+
+    // Move out PCM (8-bit unsigned mono) decoded since the last call.
+    std::vector<uint8_t> takeAudio() { auto a = std::move(audio_); audio_.clear(); return a; }
+
+    int fps() const { return fps_; }
+    bool eof() const { return eof_; }
+
+private:
+    bool readBlock();  // read+process one block; returns true if it produced a video frame
+    void decodeIntra(const uint8_t* pl, uint32_t sz);
+    void decodeDelta(const uint8_t* pl, uint32_t sz, int tw, int th,
+                     int cols, int rows, uint32_t ctrlOff, uint32_t idxOff);
+
+    FILE* f_ = nullptr;
+    uint8_t fb_[FB_STRIDE * 200] = {};
+    uint8_t pal_[256][3] = {};
+    std::vector<uint8_t> audio_;
+    std::vector<uint8_t> block_;
+    uint32_t blockSize_ = 0;
+    bool hasNext_ = false;
+    bool started_ = false;
+    bool eof_ = false;
+    int fps_ = 15;
+};
