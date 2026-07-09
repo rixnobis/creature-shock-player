@@ -24,7 +24,18 @@ public:
     // index 0 is transparent. Colors come from `pal`.
     void blit(uint8_t* dst, int dstW, int dstH, int x, int y, const Palette& pal) const;
 
+    // Adopt a decoded pixel buffer (used by the .ANL loader).
+    void adopt(int w, int h, int ax, int ay, std::vector<uint8_t> px) {
+        w_ = w; h_ = h; ax_ = ax; ay_ = ay; px_ = std::move(px);
+    }
+
 private:
     int w_ = 0, h_ = 0, ax_ = 0, ay_ = 0;
     std::vector<uint8_t> px_;
 };
+
+// Decode a .ANL animation (leading u16 skipped; per-frame [w][h][x][y] + RLE:
+// byte!=0 = literal pixel, 00 NN = NN transparent) into `count` sprites. Frame
+// offsets become negated anchors. Byte-verified vs SHOCK.LE FUN_000168be;
+// ARROW2.ANL = 46 frames (the in-game mouse cursor).
+bool loadAnl(const std::string& path, std::vector<Sprite>& out, int count);

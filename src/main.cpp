@@ -4,6 +4,7 @@
 //   crshock_player --seg  <LEVELn.DAT> <LEVELn.POS> <idx>    seek to segment idx, play it
 //   crshock_player --play <LEVELn.DAT> <_LEVn.B32> <LEVELn.POS> [startNodeHex]
 //                                                            walk the QTE node graph interactively
+//   crshock_player --playthrough <CRSHOCK_dir>               full game: intros -> levels 1-3 -> end
 //   crshock_player --sprtest <CRSHOCK_dir>                   sprite/palette loader self-test
 //   crshock_player --zonetest                                crosshair zone-classifier self-test
 //
@@ -151,6 +152,10 @@ int main(int argc, char** argv) {
         return fail ? 1 : 0;
     }
 
+    if (argc >= 3 && std::strcmp(argv[1], "--playthrough") == 0) {
+        // --playthrough <CRSHOCK game dir>: intro cutscenes -> levels 1..3 -> end.
+        return runPlaythrough(argv[2]);
+    }
     if (argc >= 5 && std::strcmp(argv[1], "--play") == 0) {
         // --play <LEVELn.DAT> <_LEVn.B32> <LEVELn.POS> [startNodeHex]
         uint32_t start = (argc >= 6) ? (uint32_t)std::strtoul(argv[5], nullptr, 0) : 0x310;
@@ -195,9 +200,10 @@ int main(int argc, char** argv) {
             "  %s --seg  <LEVELn.DAT> <LEVELn.POS> <segIdx>            seek to a segment and play it\n"
             "  %s --play <LEVELn.DAT> <_LEVn.B32> <LEVELn.POS> [startNodeHex]\n"
             "                                                          walk the QTE node graph interactively\n"
+            "  %s --playthrough <CRSHOCK_dir>                          full game start to finish\n"
             "  %s --sprtest <CRSHOCK_dir>                              sprite/palette loader self-test\n"
             "  %s --zonetest                                           crosshair zone-classifier self-test\n",
-            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
+            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
         return 2;
     }
 
