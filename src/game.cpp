@@ -368,10 +368,11 @@ int runInteractive(const std::string& datPath, const std::string& b32Path,
                 (uint32_t)b.primaryNext, (uint32_t)b.fallback, (uint32_t)b.termNext, health,
                 b.shootStage ? " [0x305 shoot-stage: stubbed]" : "");
 
-        // Nav zones are only actionable from a STABLE looping node (default-next == self),
-        // not a transient attack node - clicking mid-attack must not divert; the attack
-        // resolves to its loop first, and you navigate from there with the right transition.
-        bool navAllowed = (b.primaryNext == (int32_t)cur);
+        // Nav is ALWAYS allowed during a clip: clicking a zone during an attack is the
+        // ESCAPE (dodge before the hit lands); NOT clicking in time is punished by the
+        // unavoidable follow-up attack. (Blocking mid-attack nav was
+        // backwards.) The remaining wrong-transition-clip case is a separate issue.
+        bool navAllowed = true;
         Result res;
         if (b.playSeg >= 0) {
             uint32_t off = lvl.segOffset(b.playSeg);
