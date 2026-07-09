@@ -229,7 +229,7 @@ void pace(Uint64& next, double frame_ms) {
 // Play the beat's primary clip to EOF. During it: aim+fire resolves a zone hit
 // (fight: gated by the growing reaction window; explore: any on-zone click lands),
 // RMB shields, and 0x0401 frames deal damage while unshielded.
-Result playClip(Ctx& c, const Beat& b, int& reactionWindow) {
+Result playClip(Ctx& c, const Beat& b, bool navAllowed) {
     std::vector<uint8_t> rgba(Fmv::WIDTH * Fmv::HEIGHT * 4);
     const double frame_ms = 1000.0 / c.fps;
     Uint64 next = SDL_GetTicks();
@@ -258,7 +258,7 @@ Result playClip(Ctx& c, const Beat& b, int& reactionWindow) {
             if (targetHit(c.fmv->target(), (int)lx, (int)ly)) {
                 SDL_Log("  monster HIT (crosshair %d,%d in 0x0400 target)", (int)lx, (int)ly);
                 // effect (which 0x0300 branch a hit triggers) TBD - validating hitbox first.
-            } else if (!b.zones.empty()) {
+            } else if (navAllowed && !b.zones.empty()) {   // nav only from a stable (looping) node
                 uint32_t z = Level::classifyZone((int)lx, (int)ly, b.mask);
                 if (z)
                     for (size_t i = 0; i < b.zones.size(); i++)
@@ -368,10 +368,14 @@ int runInteractive(const std::string& datPath, const std::string& b32Path,
                 (uint32_t)b.primaryNext, (uint32_t)b.fallback, (uint32_t)b.termNext, health,
                 b.shootStage ? " [0x305 shoot-stage: stubbed]" : "");
 
+        // Nav zones are only actionable from a STABLE looping node (default-next == self),
+        // not a transient attack node - clicking mid-attack must not divert; the attack
+        // resolves to its loop first, and you navigate from there with the right transition.
+        bool navAllowed = (b.primaryNext == (int32_t)cur);
         Result res;
         if (b.playSeg >= 0) {
             uint32_t off = lvl.segOffset(b.playSeg);
-            if (off != 0xffffffffu && fmv.seekSegment(off)) res = playClip(c, b, reactionWindow);
+            if (off != 0xffffffffu && fmv.seekSegment(off)) res = playClip(c, b, navAllowed);
         } else if (!b.zones.empty()) {
             res = holdForChoice(c, b, reactionWindow);
         }  // else: empty node (actions only) -> EndOfClip, just advance
@@ -392,7 +396,7 @@ int runInteractive(const std::string& datPath, const std::string& b32Path,
                 uint32_t so = lvl.segOffset(z.seg);
                 if (so != 0xffffffffu && fmv.seekSegment(so)) {
                     Beat lin;   // transition plays uninterrupted (no zones, no fight)
-                    playClip(c, lin, reactionWindow);
+                    playClip(c, lin, false);
                 }
             }
             nextNode = z.next;
