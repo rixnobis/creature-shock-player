@@ -5,77 +5,46 @@
 #include <SDL3/SDL.h>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
-// Unified QTE beat-walker (rewrite 2026-07-08, replaces the first-cut walker).
-// Model (read from the program, then checked on screen):
-//   - A node is ONE beat. Each entry is 8 bytes {u16 op, u16 param, i32 operand}.
-//   - PLAY entries (op 0x0001 / 0x0100 / 0x0300) play a segment (param) immediately
-//     and default-advance to THEIR operand - this is the connective tissue the old
-//     walker dropped. 0x0300 also marks the node as a fight.
-//   - 0x01xx (nonzero low byte) entries are interactive zones {region, seg, branch}:
-//     shoot (fight) or click (explore) the region -> branch to that zone's operand.
-//   - fight vs explore is behavioral, not structural: a FIGHT runs a timer
-//     and, for a pure-zone node, auto-picks a random zone; an EXPLORE node just
-//     waits for a click. A node is treated as a fight if it carries any 0x03xx
-//     action opcode (0x0300/0x0301/0x0302/0x0303/0x0305/0x0310).
-//   - 0x0401 frames inside an attack clip deal damage unless the RMB shield is up.
-//   - terminator (op 0) operand: 0xffff = RETURN (pop the return stack).
-// MARKED ASSUMPTIONS (verify on screen / against run_level_qte):
-//   [A1] pure-zone FIGHT auto-pick: random active zone after a growing frame window.
-//   [A2] return-stack push: a taken zone-branch pushes the beat's default-next.
-//   [A3] 0x0401 damage amount = the marker value; applied once per unshielded frame.
+// QTE walker, rewrite #2 (2026-07-09): faithful port of the MEASURED run_level_qte VM
+// (SHOCK.LE Ghidra v8 - scan jumptable @0x12bf9 recovered + block write-perms fixed;
+// all 36 opcodes read).
+//
+// Beat = SCAN all entries of the current node, selecting AT MOST ONE:
+//   0x0001/0x0100   select unconditionally (0x0001 = NON-interactive cutscene beat:
+//                   a click after frame 11 ends the clip early)
+//   0x01xx (bit)    select if the QUEUED nav click's zone == bit
+//   0x0300          select the entry with the LOWEST play count (attack VARIETY picker)
+//   0x0301/0x0303   select if player health == 0 (death branches live IN the graph)
+//   0x0304          select + outcome=1 (fail terminal; its clip still plays)
+//   0x0302/0x0314   select if a monster was killed (any target)
+//   0x0310..0x0313  select if monster target N was killed
+//   0x0605          select if the beat timer expired
+// then ACT on the selection: play seg=param, chain node=operand (0xffff = return node),
+// with a rand-gated AMBUSH substitution check first (0x0607/0x0608 hooks).
+// Side-effect ops (scan, no selection): 0x0003 level terminator, 0x0004 VOC,
+// 0x0200-0x0205 monster health/dmg/threshold regs, 0x0600-0x0602 flags VM,
+// 0x0604 timer, 0x0606 pickup, 0x0607/0x0608 ambush hook registration,
+// 0x0305 shoot stage (SKIPPED by design - chain through its operand).
+//
+// Player damage (per frame, from qte_frame_pre_cb): 0x0401 marker value unless the
+// RMB shield is up (shield costs 1 ammo/frame); health CLAMPS at 0 - death is never
+// an abort, the graph's 0x0301 entries carry the outro (interact-while-dead is native).
+// Monster kill (measured): shot -> health -= dmg; health <= threshold -> END CLIP NOW
+// + latch killed index; the next scan takes the 0x031x death entry.
+//
+// Known deliberate gaps vs the game (logged where they trigger):
+//   - 0x0311..0x0313 multi-target kills: we hit-test the single 0x0400 mask -> idx 0.
+//   - Cursor frames 16-19 (up/down zones) come from a sprite set we haven't mapped;
+//     DIR0-F only for now. Zone->frame compass mapping is measured (qte_frame_input).
+//   - The "zones display only in the clip's last 25 frames" rule needs the segment
+//     frame count (be484); Fmv doesn't expose it yet.
+//   - 0x0004 VOCs and all audio SFX: logged, not played.
 
 namespace {
-
-struct Zone { uint16_t low; int seg; int32_t next; };
-
-struct Beat {
-    int playSeg = -1;          // segment the primary entry plays now (-1 = none -> hold)
-    int32_t primaryNext = -1;  // default-next from the primary play entry's operand
-    bool fight = false;        // carries a 0x03xx action -> timed fight; else explore (wait for click)
-    uint32_t mask = 0;         // active zone mask (OR of 0x01xx low bytes)
-    std::vector<Zone> zones;   // interactive options
-    int32_t fallback = -1;     // 0x0004 operand (miss/timeout default)
-    int32_t termNext = -1;     // terminator operand; 0xffff = RETURN
-    bool shootStage = false;   // node has 0x0305 (light-gun beat; not yet implemented)
-    uint16_t facing = 0;       // terminator param nibbles (on-screen facing)
-};
-
-Beat parseBeat(const Level& lvl, uint32_t off) {
-    Beat b;
-    for (uint32_t o = off; lvl.valid(o); o += 8) {
-        Level::Entry e = lvl.at(o);
-        if (e.op == 0x0000) { b.termNext = e.operand; b.facing = e.param; break; }
-        bool segOk = e.param != 0xffff && e.param < (uint16_t)lvl.posCount();
-        switch (e.op) {
-            case 0x0001:
-            case 0x0100:
-                if (b.playSeg < 0 && segOk) { b.playSeg = e.param; b.primaryNext = e.operand; }
-                break;
-            case 0x0300:
-                b.fight = true;
-                if (b.playSeg < 0 && segOk) { b.playSeg = e.param; b.primaryNext = e.operand; }
-                break;
-            case 0x0004:
-                b.fallback = e.operand;
-                break;
-            case 0x0305:
-                b.shootStage = true; b.fight = true;
-                break;
-            default:
-                if ((e.op >> 8) == 1 && (e.op & 0xff) != 0) {
-                    b.zones.push_back({(uint16_t)(e.op & 0xff), (int)e.param, e.operand});
-                    b.mask |= (e.op & 0xff);
-                } else if ((e.op >> 8) == 3) {
-                    b.fight = true;   // 0x0301/0x0302/0x0303/0x0310 aim/action opcodes
-                }
-                break;
-        }
-    }
-    return b;
-}
 
 std::string dirOf(const std::string& p) {
     size_t s = p.find_last_of("/\\");
@@ -85,45 +54,88 @@ std::string dirOf(const std::string& p) {
 struct Assets {
     Palette pal;
     Sprite shield, panel, bomb;
-    Sprite dir[16];            // DIR0..DIRF = 16 frames of the animated nav marker
-    bool haveShield = false, havePanel = false, haveBomb = false, haveDir = false;
+    Sprite blast[4];           // BLAST1-4.SPR: shot impact animation, frames 1..4
+    Sprite dir[16];            // DIR0..DIRF: nav cursor compass/spin frames
+    bool haveShield = false, havePanel = false, haveBomb = false, haveDir = false,
+         haveBlast = false;
     int bombs = 3;
 };
 
-// Representative screen center for a zone's low-byte region, from qte_classify_zone
-// geometry (x bands 0x14/0x50/0xa0/0xef/300; y corners 9/0xbf). Kept for the pending
-// hover-cursor-change work.
-[[maybe_unused]] void zoneCenter(uint16_t low, int& x, int& y) {
-    x = Fmv::WIDTH / 2; y = Fmv::HEIGHT / 2;
-    switch (low) {
-        case 0x02: x = 18;  y = 100; break;   // left
-        case 0x08: x = 116; y = 100; break;   // center-left
-        case 0x01: x = 196; y = 100; break;   // center-right
-        case 0x10: x = 196; y = 100; break;   // center-right (alt bit)
-        case 0x04: x = 300; y = 100; break;   // right
-        case 0x20: x = 160; y = 14;  break;   // top
-        case 0x40: x = 160; y = 184; break;   // bottom
+// Measured zone -> cursor compass frame (qte_frame_input@0x111db). 0x120/0x140 use
+// frames 16-19 from a second sprite set (not yet mapped) -> approximate with 0/8.
+int zoneCursorFrame(uint32_t zone) {
+    switch (zone) {
+        case 0x101: return 0;
+        case 0x110: return 2;
+        case 0x104: return 4;
+        case 0x102: return 12;
+        case 0x108: return 14;
+        case 0x120: return 0;    // TODO frames 16/17 (up)
+        case 0x140: return 8;    // TODO frames 18/19 (down)
     }
+    return -1;
 }
 
-void drawHud(uint8_t* rgba, const Assets& a, int health, int maxHealth) {
+struct GameState {
+    int health = 70, maxHealth = 70;
+    int ammo = 32, ammoMax = 32;
+    // Monster combat registers (0x0200/0x0201/0x0202; bdf6c/bdf5c/bdf4c).
+    int mHealth[4] = {0, 0, 0, 0};
+    int mDmg[4] = {0, 0, 0, 0};
+    int mThresh[4] = {0xff, 0xff, 0xff, 0xff};
+    bool aimActive = false;      // be624
+    bool sharedPool = true;      // be440 == 0 -> all shots land on pool 0
+    int monsterKilled = -1;      // be480: latched killed target, cleared per segment
+    // Graph state.
+    std::vector<uint16_t> flags;      // level_flags @0xbcefc (0x0600-0x0602 VM)
+    std::vector<uint16_t> playCount;  // level_hit_counts @0xbc8fc (0x0300 variety)
+    struct Hook { int kind, trigSeg, substSeg, useCount; int32_t jump, retOperand; };
+    std::vector<Hook> hooks;          // shot_hotspot_table (0x0607/0x0608 ambushes)
+    int reactionWindow = 0xa0;        // qte_reaction_window: gates AMBUSHES (not hits)
+    int beatTimer = 0;                // local_48 (0x0604/0x0605)
+    // Level termination (0x0003 / outcome).
+    int levelNum = 1;
+    bool endgameArmed = false;        // be418
+    int endgameCountdown = 0;         // be41c (per-frame)
+    int outcome = 0;                  // 0 running, -1 complete, 1 fail, 2 out-of-time
+    // Nav click queue (be620/be63c/be638 -> classified at consume time).
+    uint32_t queuedZone = 0;          // 0x100|bit, or 0 = none
+    // Cursor animation (DAT_7225a).
+    int cursorFrame = 0;
+};
+
+void drawHud(uint8_t* rgba, const Assets& a, const GameState& g) {
     if (a.havePanel) a.panel.blit(rgba, Fmv::WIDTH, Fmv::HEIGHT, 0x13f, 0x93, a.pal);
     if (a.haveBomb) {
         const int by[3] = {0x9c, 0xaa, 0xb8};
         for (int i = 0; i < a.bombs && i < 3; i++)
             a.bomb.blit(rgba, Fmv::WIDTH, Fmv::HEIGHT, 0x107, by[i], a.pal);
     }
-    // Health bar: green->red strip, bottom-left (placeholder position; the real panel
-    // gauge is draw_hud@0x11b05, still TODO).
-    int denom = maxHealth ? maxHealth : 1;
-    int w = 60 * health / denom;
+    // Placeholder gauges (real panel layout = draw_hud@0x11b05, next pass): health
+    // bottom-left, ammo bottom-right, endgame countdown top-center when armed.
+    int denom = g.maxHealth ? g.maxHealth : 1;
+    int w = 60 * g.health / denom;
     for (int y = Fmv::HEIGHT - 6; y < Fmv::HEIGHT - 2; y++)
         for (int x = 4; x < 4 + w && x < Fmv::WIDTH; x++) {
             uint8_t* o = rgba + (y * Fmv::WIDTH + x) * 4;
-            o[0] = (uint8_t)(255 - 255 * health / denom);
-            o[1] = (uint8_t)(255 * health / denom);
+            o[0] = (uint8_t)(255 - 255 * g.health / denom);
+            o[1] = (uint8_t)(255 * g.health / denom);
             o[2] = 0; o[3] = 255;
         }
+    int aw = g.ammoMax ? 40 * g.ammo / g.ammoMax : 0;
+    for (int y = Fmv::HEIGHT - 6; y < Fmv::HEIGHT - 2; y++)
+        for (int x = Fmv::WIDTH - 44; x < Fmv::WIDTH - 44 + aw; x++) {
+            uint8_t* o = rgba + (y * Fmv::WIDTH + x) * 4;
+            o[0] = 0xd0; o[1] = 0xd0; o[2] = 0x30; o[3] = 255;
+        }
+    if (g.endgameArmed) {
+        int cw = g.endgameCountdown / 64;   // 9999 frames -> ~156px shrinking strip
+        for (int y = 2; y < 5; y++)
+            for (int x = (Fmv::WIDTH - cw) / 2; x < (Fmv::WIDTH + cw) / 2; x++) {
+                uint8_t* o = rgba + (y * Fmv::WIDTH + x) * 4;
+                o[0] = 255; o[1] = 60; o[2] = 60; o[3] = 255;
+            }
+    }
 }
 
 struct Ctx {
@@ -132,13 +144,10 @@ struct Ctx {
     SDL_AudioStream* audio;
     Fmv* fmv;
     const Assets* assets;
+    const Level* lvl;
     int fps;
-    int* health;
-    int maxHealth;
+    GameState* g;
 };
-
-enum class Outcome { EndOfClip, ZoneHit, Quit };
-struct Result { Outcome outcome = Outcome::EndOfClip; int zoneIdx = -1; };
 
 // Is (px,py) inside the 0x0400 target's 1bpp silhouette mask? = a hit on the monster.
 bool targetHit(const Fmv::Target& t, int px, int py) {
@@ -151,28 +160,35 @@ bool targetHit(const Fmv::Target& t, int px, int py) {
     return (t.mask[idx] & (0x80 >> (lx & 7))) != 0;
 }
 
-// Composite + present one frame (video already decoded into fmv). Red-washes 0x0401
-// damage frames; draws HUD, shield sprite, crosshair.
-void present(Ctx& c, std::vector<uint8_t>& rgba, const Beat& b, int tick, float lx, float ly,
-             bool shield, bool dmgFrame) {
+// Step the DIR cursor one frame toward its target (shortest way around, &0xf ring),
+// or keep spinning when idle - measured behavior from qte_frame_input.
+void stepCursor(GameState& g, uint32_t zoneUnderCursor) {
+    int want = zoneUnderCursor ? zoneCursorFrame(zoneUnderCursor) : -1;
+    if (want < 0) { g.cursorFrame = (g.cursorFrame + 1) & 0xf; return; }
+    if (g.cursorFrame == want) return;
+    int fwd = (want - g.cursorFrame) & 0xf, back = (g.cursorFrame - want) & 0xf;
+    g.cursorFrame = (back < fwd) ? ((g.cursorFrame - 1) & 0xf) : ((g.cursorFrame + 1) & 0xf);
+}
+
+// Composite + present one frame. Draws damage wash, HUD, debug overlays, shield,
+// blast animation, and the sprite cursor (DIR compass/spin over the video).
+void present(Ctx& c, std::vector<uint8_t>& rgba, uint32_t mask, float lx, float ly,
+             bool shield, bool dmgFrame, int blastFrame, int blastX, int blastY) {
     c.fmv->toRGBA(rgba.data());
     if (dmgFrame)
         for (int i = 0; i < Fmv::WIDTH * Fmv::HEIGHT; i++) {
             uint8_t* o = rgba.data() + i * 4;
             o[0] = (uint8_t)(128 + o[0] / 2); o[1] /= 4; o[2] /= 4;
         }
-    drawHud(rgba.data(), *c.assets, *c.health, c.maxHealth);
-    // DEBUG overlay: green-tint every pixel that qte_classify_zone would register as a
-    // hit for this node's active mask = the exact hittable target region(s). Lets us
-    // validate zone geometry against where the on-screen target actually is.
-    if (b.mask)
+    drawHud(rgba.data(), *c.assets, *c.g);
+    // DEBUG: green-tint the active zone regions; magenta the 0x0400 silhouette.
+    if (mask)
         for (int y = 0; y < Fmv::HEIGHT; y++)
             for (int x = 0; x < Fmv::WIDTH; x++)
-                if (Level::classifyZone(x, y, b.mask)) {
+                if (Level::classifyZone(x, y, mask)) {
                     uint8_t* o = rgba.data() + (y * Fmv::WIDTH + x) * 4;
-                    o[1] = (uint8_t)(o[1] / 2 + 128);   // boost green, keep image visible
+                    o[1] = (uint8_t)(o[1] / 2 + 128);
                 }
-    // 0x0400 shootable target: magenta silhouette overlay (validate it tracks the monster).
     const Fmv::Target& t = c.fmv->target();
     if (t.valid && !t.mask.empty()) {
         int bpr = t.w / 8;
@@ -189,22 +205,27 @@ void present(Ctx& c, std::vector<uint8_t>& rgba, const Beat& b, int tick, float 
                 }
             }
     }
+    if (blastFrame >= 1 && blastFrame <= 4 && c.assets->haveBlast)
+        c.assets->blast[blastFrame - 1].blit(rgba.data(), Fmv::WIDTH, Fmv::HEIGHT,
+                                             blastX, blastY, c.assets->pal);
+    // Cursor: shield sprite while shielding, else the DIR compass/spin sprite.
     if (shield && c.assets->haveShield)
         c.assets->shield.blit(rgba.data(), Fmv::WIDTH, Fmv::HEIGHT, (int)lx, (int)ly, c.assets->pal);
+    else if (c.assets->haveDir)
+        c.assets->dir[c.g->cursorFrame & 0xf].blit(rgba.data(), Fmv::WIDTH, Fmv::HEIGHT,
+                                                   (int)lx, (int)ly, c.assets->pal);
     SDL_UpdateTexture(c.tex, nullptr, rgba.data(), Fmv::WIDTH * 4);
     SDL_RenderClear(c.ren);
     SDL_RenderTexture(c.ren, c.tex, nullptr, nullptr);
-    uint32_t overZone = b.mask ? Level::classifyZone((int)lx, (int)ly, b.mask) : 0;
-    if (shield) SDL_SetRenderDrawColor(c.ren, 0x40, 0xd0, 0xff, 0xff);          // blue: shielding
-    else if (overZone) SDL_SetRenderDrawColor(c.ren, 0x40, 0xff, 0x40, 0xff);   // green: over a clickable zone
-    else SDL_SetRenderDrawColor(c.ren, 0xff, 0xc0, 0x30, 0xff);                 // amber: default
-    SDL_RenderLine(c.ren, lx - 5, ly, lx + 5, ly);
-    SDL_RenderLine(c.ren, lx, ly - 5, lx, ly + 5);
+    if (!c.assets->haveDir && !shield) {   // fallback crosshair if sprites missing
+        SDL_SetRenderDrawColor(c.ren, 0xff, 0xc0, 0x30, 0xff);
+        SDL_RenderLine(c.ren, lx - 5, ly, lx + 5, ly);
+        SDL_RenderLine(c.ren, lx, ly - 5, lx, ly + 5);
+    }
     SDL_RenderPresent(c.ren);
 }
 
-// Poll input; fills crosshair (logical coords) + shield, returns whether LMB fired.
-bool pollInput(Ctx& c, float& lx, float& ly, bool& shield, bool& quit) {
+bool pollInput(Ctx& c, float& lx, float& ly, bool& shieldHeld, bool& quit) {
     bool fired = false;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
@@ -215,7 +236,7 @@ bool pollInput(Ctx& c, float& lx, float& ly, bool& shield, bool& quit) {
     float mx, my;
     Uint32 btn = SDL_GetMouseState(&mx, &my);
     SDL_RenderCoordinatesFromWindow(c.ren, mx, my, &lx, &ly);
-    shield = (btn & SDL_BUTTON_MASK(SDL_BUTTON_RIGHT)) != 0;
+    shieldHeld = (btn & SDL_BUTTON_MASK(SDL_BUTTON_RIGHT)) != 0;
     return fired;
 }
 
@@ -226,86 +247,103 @@ void pace(Uint64& next, double frame_ms) {
     else next = now;
 }
 
-// Play the beat's primary clip to EOF. During it: aim+fire resolves a zone hit
-// (fight: gated by the growing reaction window; explore: any on-zone click lands),
-// RMB shields, and 0x0401 frames deal damage while unshielded.
-Result playClip(Ctx& c, const Beat& b, bool navAllowed) {
+enum class ClipEnd { Eof, MonsterKilled, Skipped, Quit };
+
+// Play one segment to EOF with the full per-frame model (qte_frame_pre_cb +
+// qte_frame_input): damage/shield/ammo, monster shots + kill-abort, nav click
+// queuing, cutscene skip, cursor animation, endgame countdown.
+ClipEnd playClip(Ctx& c, uint32_t mask, bool interactive) {
     std::vector<uint8_t> rgba(Fmv::WIDTH * Fmv::HEIGHT * 4);
     const double frame_ms = 1000.0 / c.fps;
     Uint64 next = SDL_GetTicks();
-    Result r;
-    int hitZone = -1;
-    int tick = 0;
+    GameState& g = *c.g;
+    int frame = 0;
+    int blastFrame = 0, blastX = 0, blastY = 0;
 
     while (true) {
-        float lx = 160, ly = 100; bool shield = false, quit = false;
-        bool fired = pollInput(c, lx, ly, shield, quit);
-        if (quit) { r.outcome = Outcome::Quit; return r; }
+        float lx = 160, ly = 100; bool shieldHeld = false, quit = false;
+        bool fired = pollInput(c, lx, ly, shieldHeld, quit);
+        if (quit) return ClipEnd::Quit;
         if (!c.fmv->nextFrame()) break;
+        frame++;
 
         auto pcm = c.fmv->takeAudio();
         if (c.audio && !pcm.empty()) SDL_PutAudioStreamData(c.audio, pcm.data(), (int)pcm.size());
 
-        int marker = c.fmv->marker0401();      // 0x0401 damage frame
-        bool dmgFrame = marker >= 0;
-        if (dmgFrame && !shield) { *c.health -= (marker > 0 ? marker : 1); if (*c.health < 0) *c.health = 0; }
+        if (g.endgameArmed && g.endgameCountdown > 0) g.endgameCountdown--;
 
-        // Shoot-the-monster takes PRIORITY over navigation: a click on the 0x0400
-        // target is a shot (never diverts you to a nav zone). Otherwise a click QUEUES
-        // a nav zone (last valid click wins), applied at the segment's END - not mid-clip
-        // (The game queues the click and changes sequence when the clip finishes).
-        if (fired) {
-            if (targetHit(c.fmv->target(), (int)lx, (int)ly)) {
-                SDL_Log("  monster HIT (crosshair %d,%d in 0x0400 target)", (int)lx, (int)ly);
-                // effect (which 0x0300 branch a hit triggers) TBD - validating hitbox first.
-            } else if (navAllowed && !b.zones.empty()) {   // nav only from a stable (looping) node
-                uint32_t z = Level::classifyZone((int)lx, (int)ly, b.mask);
-                if (z)
-                    for (size_t i = 0; i < b.zones.size(); i++)
-                        if ((b.zones[i].low & 0xff) == (z & 0xff)) { hitZone = (int)i; break; }
+        // Shield: active while RMB held AND ammo lasts; costs 1 ammo per frame.
+        bool shield = shieldHeld && g.ammo > 0;
+        if (shield) g.ammo--;
+
+        // 0x0401 incoming damage: shield absorbs entirely; else health -= value,
+        // CLAMPED at 0 (no abort, no game over - the graph's 0x0301 entries decide).
+        int marker = c.fmv->marker0401();
+        bool dmgFrame = marker >= 0;
+        if (dmgFrame && !shield) {
+            g.health -= (marker > 0 ? marker : 1);
+            if (g.health < 0) g.health = 0;
+        }
+
+        if (fired && !shield) {
+            if (!interactive) {
+                // Cutscene beat (0x0001/0x0304): a click after frame 11 skips the clip.
+                if (frame > 11) { SDL_Log("  cutscene skipped @frame %d", frame); return ClipEnd::Skipped; }
+            } else if (g.aimActive && targetHit(c.fmv->target(), (int)lx, (int)ly)) {
+                // Monster shot: 4 ammo; damage the pool; threshold -> IMMEDIATE clip cut.
+                if (g.ammo > 1) {
+                    g.ammo -= 4; if (g.ammo < 0) g.ammo = 0;
+                    blastFrame = 1; blastX = (int)lx; blastY = (int)ly;
+                    int idx = g.sharedPool ? 0 : 0;   // single 0x0400 mask -> pool 0 (see header note)
+                    g.mHealth[idx] -= g.mDmg[idx];
+                    if (g.mHealth[idx] < 0) g.mHealth[idx] = 0;
+                    SDL_Log("  monster hit: hp[%d]=%d (dmg %d, thresh %d)", idx, g.mHealth[idx],
+                            g.mDmg[idx], g.mThresh[idx]);
+                    if (g.mThresh[idx] != 0xff && g.mHealth[idx] <= g.mThresh[idx]) {
+                        g.monsterKilled = idx;
+                        SDL_Log("  MONSTER KILLED (target %d) -> cutting clip", idx);
+                        return ClipEnd::MonsterKilled;
+                    }
+                }
+            } else if (mask) {
+                // Nav click: queue it (frame > 5 grace, measured); consumed at beat end.
+                uint32_t z = Level::classifyZone((int)lx, (int)ly, mask);
+                if (z && frame > 5) {
+                    g.queuedZone = z;
+                    SDL_Log("  nav click queued: zone 0x%03x", z);
+                }
             }
         }
 
-        present(c, rgba, b, tick++, lx, ly, shield, dmgFrame);
+        uint32_t over = mask ? Level::classifyZone((int)lx, (int)ly, mask) : 0;
+        stepCursor(g, over);
+        if (blastFrame >= 1 && blastFrame <= 4) blastFrame++;
+        present(c, rgba, mask, lx, ly, shield, dmgFrame,
+                blastFrame >= 2 && blastFrame <= 5 ? blastFrame - 1 : 0, blastX, blastY);
         pace(next, frame_ms);
     }
-    if (hitZone >= 0) { r.outcome = Outcome::ZoneHit; r.zoneIdx = hitZone; }
-    return r;
+    return ClipEnd::Eof;
 }
 
-// Pure-zone node with no primary clip. EXPLORE: hold the last frame, wait for a click
-// on an active zone. FIGHT [A1]: grow a window; player may shoot, else auto-pick a
-// random active zone when the window fires.
-Result holdForChoice(Ctx& c, const Beat& b, int& reactionWindow) {
-    std::vector<uint8_t> rgba(Fmv::WIDTH * Fmv::HEIGHT * 4);
+// Idle overlay frame for a WAIT beat (nothing selected): hold the framebuffer,
+// keep HUD/cursor live, and let a nav click queue. One call = one frame.
+bool idleFrame(Ctx& c, uint32_t mask, std::vector<uint8_t>& rgba) {
     const double frame_ms = 1000.0 / c.fps;
-    Uint64 next = SDL_GetTicks();
-    Result r;
-    int tick = 0;
-
-    while (true) {
-        float lx = 160, ly = 100; bool shield = false, quit = false;
-        bool fired = pollInput(c, lx, ly, shield, quit);
-        if (quit) { r.outcome = Outcome::Quit; return r; }
-
-        if (fired && !b.zones.empty()) {
-            uint32_t z = Level::classifyZone((int)lx, (int)ly, b.mask);
-            if (z)
-                for (size_t i = 0; i < b.zones.size(); i++)
-                    if ((b.zones[i].low & 0xff) == (z & 0xff)) {
-                        r.outcome = Outcome::ZoneHit; r.zoneIdx = (int)i; return r;
-                    }
-        }
-        if (b.fight && !b.zones.empty()) {          // [A1] auto-pick on the timer
-            reactionWindow += 2;
-            if ((std::rand() & 0xff) < reactionWindow) {
-                r.outcome = Outcome::ZoneHit; r.zoneIdx = std::rand() % (int)b.zones.size();
-                return r;
-            }
-        }
-        present(c, rgba, b, tick++, lx, ly, shield, false);
-        pace(next, frame_ms);
+    static Uint64 next = 0;
+    if (next == 0) next = SDL_GetTicks();
+    GameState& g = *c.g;
+    float lx = 160, ly = 100; bool shieldHeld = false, quit = false;
+    bool fired = pollInput(c, lx, ly, shieldHeld, quit);
+    if (quit) return false;
+    if (g.endgameArmed && g.endgameCountdown > 0) g.endgameCountdown--;
+    if (fired && mask) {
+        uint32_t z = Level::classifyZone((int)lx, (int)ly, mask);
+        if (z) { g.queuedZone = z; SDL_Log("  nav click queued (idle): zone 0x%03x", z); }
     }
+    stepCursor(g, mask ? Level::classifyZone((int)lx, (int)ly, mask) : 0);
+    present(c, rgba, mask, lx, ly, shieldHeld && g.ammo > 0, false, 0, 0, 0);
+    pace(next, frame_ms);
+    return true;
 }
 
 }  // namespace
@@ -323,6 +361,11 @@ int runInteractive(const std::string& datPath, const std::string& b32Path,
     assets.haveShield = assets.shield.load(base + "/SPR/SHIELD.SPR");
     assets.havePanel = assets.panel.load(base + "/SPR/PANEL.SPR");
     assets.haveBomb = assets.bomb.load(base + "/SPR/BOMB.SPR");
+    assets.haveBlast = true;
+    for (int i = 0; i < 4; i++) {
+        char nm[32]; std::snprintf(nm, sizeof nm, "/SPR/BLAST%d.SPR", i + 1);
+        assets.haveBlast &= assets.blast[i].load(base + nm);
+    }
     bool allDir = true;
     for (int i = 0; i < 16; i++) {
         char nm[32]; std::snprintf(nm, sizeof nm, "/SPR/DIR%X.SPR", i);
@@ -351,79 +394,247 @@ int runInteractive(const std::string& datPath, const std::string& b32Path,
     if (audio) SDL_ResumeAudioStreamDevice(audio);
 
     std::srand(1);   // match the game's default rand() seed for reproducibility
-    int maxHealth = 70, health = 70;   // NORMAL difficulty (player_health init @0xbe610)
-    std::vector<uint32_t> returnStack;
-    Ctx c{ren, tex, audio, &fmv, &assets, fmv.fps(), &health, maxHealth};
+
+    GameState g;
+    g.flags.assign(0x10000, 0);
+    g.playCount.assign(0x300, 0);
+    // Level number drives the 0x0003 terminator semantics (countdown on level 2).
+    for (char ch : b32Path) if (ch >= '1' && ch <= '9') g.levelNum = ch - '0';
+    Ctx c{ren, tex, audio, &fmv, &assets, &lvl, fmv.fps(), &g};
 
     uint32_t cur = startNode;
-    int reactionWindow = 0xa0;
+    int32_t returnNode = (int32_t)startNode;   // qte_return_node
     bool quit = false;
     int guard = 0;
+    std::vector<uint8_t> idleRgba(Fmv::WIDTH * Fmv::HEIGHT * 4);
 
-    while (!quit && lvl.valid(cur) && guard++ < 2000) {
-        Beat b = parseBeat(lvl, cur);
-        c.fps = fmv.fps();
-        SDL_Log("beat@0x%04x %s seg=%d zones=%zu mask=0x%02x prim=0x%x fall=0x%x term=0x%x hp=%d%s",
-                cur, b.fight ? "FIGHT" : "explore", b.playSeg, b.zones.size(), b.mask,
-                (uint32_t)b.primaryNext, (uint32_t)b.fallback, (uint32_t)b.termNext, health,
-                b.shootStage ? " [0x305 shoot-stage: stubbed]" : "");
+    while (!quit && g.outcome == 0 && lvl.valid(cur) && guard++ < 20000) {
+        if (g.beatTimer > 0) g.beatTimer--;
 
-        // Nav is ALWAYS allowed during a clip: clicking a zone during an attack is the
-        // ESCAPE (dodge before the hit lands); NOT clicking in time is punished by the
-        // unavoidable follow-up attack. (Blocking mid-attack nav was
-        // backwards.) The remaining wrong-transition-clip case is a separate issue.
-        bool navAllowed = true;
-        Result res;
-        if (b.playSeg >= 0) {
-            uint32_t off = lvl.segOffset(b.playSeg);
-            if (off != 0xffffffffu && fmv.seekSegment(off)) res = playClip(c, b, navAllowed);
-        } else if (!b.zones.empty()) {
-            res = holdForChoice(c, b, reactionWindow);
-        }  // else: empty node (actions only) -> EndOfClip, just advance
+        // ---- SCAN: walk the node's entries, select at most one (measured VM). ----
+        int selected = -1;
+        int bestPlayCount = 0xff;
+        uint32_t entryCount = 0;
+        for (uint32_t o = cur; lvl.valid(o); o += 8, entryCount++) {
+            Level::Entry e = lvl.at(o);
+            if (e.op == 0x0000) break;
+            switch (e.op) {
+                case 0x0001:
+                case 0x0100:
+                    selected = (int)entryCount;
+                    break;
+                case 0x0101: case 0x0102: case 0x0104: case 0x0108:
+                case 0x0110: case 0x0120: case 0x0140:
+                    if (g.queuedZone == (0x100u | (e.op & 0xffu))) {
+                        g.queuedZone = 0x100;   // consume
+                        selected = (int)entryCount;
+                    }
+                    break;
+                case 0x0300: {
+                    int cnt = g.playCount[e.param % g.playCount.size()] & 0xff;
+                    if (cnt < bestPlayCount) { bestPlayCount = cnt; selected = (int)entryCount; }
+                    break;
+                }
+                case 0x0301:
+                    if (g.health == 0) selected = (int)entryCount;
+                    break;
+                case 0x0303:
+                    if (g.health == 0) { g.queuedZone = 0x100; selected = (int)entryCount; }
+                    break;
+                case 0x0304:
+                    g.queuedZone = 0x100;
+                    selected = (int)entryCount;
+                    break;
+                case 0x0302: case 0x0314:
+                    if (g.monsterKilled != -1) selected = (int)entryCount;
+                    break;
+                case 0x0310: case 0x0311: case 0x0312: case 0x0313:
+                    if (g.monsterKilled == (int)(e.op - 0x0310)) selected = (int)entryCount;
+                    break;
+                case 0x0305:
+                    selected = (int)entryCount;   // acts as skip-through (see ACT)
+                    break;
+                case 0x0605:
+                    if (g.beatTimer == 0) selected = (int)entryCount;
+                    break;
+                // ---- side effects (no selection) ----
+                case 0x0003:
+                    if (g.levelNum == 2 && !g.endgameArmed) {
+                        g.endgameArmed = true; g.endgameCountdown = 9999;
+                        SDL_Log("beat@0x%04x: 0x0003 -> endgame countdown ARMED", cur);
+                    } else {
+                        g.outcome = -1;
+                        SDL_Log("beat@0x%04x: 0x0003 -> LEVEL COMPLETE", cur);
+                    }
+                    break;
+                case 0x0004:
+                    SDL_Log("beat@0x%04x: play VOC #%d (audio TODO)", cur, e.param);
+                    break;
+                case 0x0200:
+                    for (int b = 0; b < 4; b++) g.mHealth[b] = ((uint32_t)e.operand >> (b * 8)) & 0xff;
+                    g.aimActive = true;
+                    g.sharedPool = (e.param == 0);
+                    SDL_Log("beat@0x%04x: monster health {%d,%d,%d,%d} pool=%s", cur,
+                            g.mHealth[0], g.mHealth[1], g.mHealth[2], g.mHealth[3],
+                            g.sharedPool ? "shared" : "per-target");
+                    break;
+                case 0x0201:
+                    for (int b = 0; b < 4; b++) g.mDmg[b] = ((uint32_t)e.operand >> (b * 8)) & 0xff;
+                    break;
+                case 0x0202:
+                    for (int b = 0; b < 4; b++) g.mThresh[b] = ((uint32_t)e.operand >> (b * 8)) & 0xff;
+                    break;
+                case 0x0203:
+                    g.aimActive = false;
+                    for (int b = 0; b < 4; b++) g.mThresh[b] = 0xff;
+                    break;
+                case 0x0204:
+                    for (int b = 0; b < 4; b++) g.mHealth[b] += ((uint32_t)e.operand >> (b * 8)) & 0xff;
+                    break;
+                case 0x0205:
+                    for (int b = 0; b < 4; b++) g.mHealth[b] &= ((uint32_t)e.operand >> (b * 8)) & 0xff;
+                    break;
+                case 0x0600:
+                    if (g.flags[e.param] != 0) { o += 8; entryCount++; }
+                    break;
+                case 0x0601:
+                    if (g.flags[e.param] == 0) { o += 8; entryCount++; }
+                    break;
+                case 0x0602:
+                    g.flags[e.param] = (uint16_t)((uint32_t)e.operand & 0xffff);
+                    break;
+                case 0x0604:
+                    g.beatTimer = e.param;
+                    break;
+                case 0x0606:
+                    if (e.param == 0) {
+                        g.ammoMax = g.ammoMax * 3 / 2;
+                        SDL_Log("beat@0x%04x: PICKUP ammo cap -> %d", cur, g.ammoMax);
+                    } else {
+                        g.health = g.maxHealth;
+                        SDL_Log("beat@0x%04x: PICKUP full heal", cur);
+                    }
+                    break;
+                case 0x0607:
+                case 0x0608: {
+                    uint32_t o2 = o + 8;
+                    if (lvl.valid(o2) && g.hooks.size() < 512) {
+                        Level::Entry e2 = lvl.at(o2);
+                        g.hooks.push_back({e.op == 0x0608 ? 1 : 0, (int)e.param,
+                                           (int)e2.param, 0, e2.operand, e.operand});
+                    }
+                    o += 8; entryCount++;   // consumes the second entry
+                    break;
+                }
+                default:
+                    break;   // unknown op = no-op (measured: scan-table miss)
+            }
+        }
 
-        if (res.outcome == Outcome::Quit) break;
-        if (health <= 0) { SDL_Log("player died @beat 0x%04x", cur); break; }
+        // ---- No selection = WAIT beat: idle frames until a click queues. ----
+        if (selected < 0) {
+            uint32_t mask = lvl.activeZones(cur);
+            if (!mask && g.queuedZone == 0) {
+                // Nothing selectable and nothing clickable: dead node.
+                SDL_Log("beat@0x%04x: WAIT with empty mask -> walk ends (hp=%d)", cur, g.health);
+                break;
+            }
+            if (!idleFrame(c, mask, idleRgba)) break;   // quit
+            continue;   // re-scan (queued click may now select a zone entry)
+        }
 
-        int32_t nextNode;
-        if (res.outcome == Outcome::ZoneHit) {
-            const Zone& z = b.zones[res.zoneIdx];
-            reactionWindow = 0;
-            if (b.primaryNext >= 0 && (uint32_t)b.primaryNext != 0xffff)
-                returnStack.push_back((uint32_t)b.primaryNext);   // [A2] push default-next on a branch
-            // Play the zone's own segment as the navigation TRANSITION, then arrive at its
-            // target. (Restored: nav needs this; the earlier spurious-segment issue was
-            // shoot-clicks diverting to a nav zone, now fixed by monster-shot priority.)
-            if (z.seg >= 0 && z.seg != 0xffff && z.seg < lvl.posCount()) {
-                uint32_t so = lvl.segOffset(z.seg);
-                if (so != 0xffffffffu && fmv.seekSegment(so)) {
-                    Beat lin;   // transition plays uninterrupted (no zones, no fight)
-                    playClip(c, lin, false);
+        // ---- ACT on the selected entry. ----
+        Level::Entry sel = lvl.at(cur + (uint32_t)selected * 8);
+        bool interactive = !(sel.op == 0x0001 || sel.op == 0x0304);
+        int playSeg = -1;
+        switch (sel.op) {
+            case 0x0300:
+                g.playCount[sel.param % g.playCount.size()]++;
+                playSeg = sel.param;
+                break;
+            case 0x0302: case 0x0314:
+                g.aimActive = false;
+                for (int b = 0; b < 4; b++) g.mThresh[b] = 0xff;
+                playSeg = sel.param;
+                break;
+            case 0x0310:
+                g.mThresh[0] = 0xff;
+                playSeg = sel.param;
+                break;
+            case 0x0304:
+                g.outcome = 1;
+                playSeg = sel.param;
+                SDL_Log("beat@0x%04x: 0x0304 terminal -> outcome FAIL (clip still plays)", cur);
+                break;
+            case 0x0305:
+                SDL_Log("beat@0x%04x: 0x0305 shoot stage %d SKIPPED (by design) -> chain operand",
+                        cur, sel.param - 500);
+                playSeg = -1;
+                break;
+            default:
+                playSeg = sel.param;
+                break;
+        }
+        if (playSeg == 0xffff || (playSeg >= 0 && lvl.segOffset(playSeg) == 0xffffffffu))
+            playSeg = -1;
+
+        // ---- Ambush substitution (0x0607/0x0608 hooks; the reaction window's real job). ----
+        bool branched = false;
+        g.reactionWindow += 4;
+        if (playSeg >= 0 && (std::rand() & 0xff) < g.reactionWindow) {
+            int pick = -1, bestUse = 0x7fffffff;
+            for (size_t i = 0; i < g.hooks.size(); i++)
+                if (g.hooks[i].trigSeg == playSeg && g.hooks[i].useCount < bestUse) {
+                    bestUse = g.hooks[i].useCount; pick = (int)i;
+                }
+            if (pick >= 0) {
+                GameState::Hook& h = g.hooks[pick];
+                h.useCount++;
+                if ((uint32_t)h.jump != 0xffffu) {
+                    returnNode = (h.kind == 0) ? h.retOperand : (int32_t)cur;
+                    cur = (uint32_t)h.jump;
+                    playSeg = h.substSeg;
+                    g.reactionWindow = 0;
+                    branched = true;
+                    SDL_Log("  AMBUSH: substitute seg %d, jump 0x%04x (return 0x%04x)",
+                            playSeg, cur, (uint32_t)returnNode);
                 }
             }
-            nextNode = z.next;
-        } else {
-            reactionWindow += 4;
-            int32_t def = (b.primaryNext >= 0) ? b.primaryNext
-                        : (b.fallback >= 0) ? b.fallback : b.termNext;
-            if (def == (int32_t)0xffff || def < 0) {
-                if (returnStack.empty()) { SDL_Log("walk complete (return stack empty)"); break; }
-                nextNode = (int32_t)returnStack.back(); returnStack.pop_back();
-            } else {
-                nextNode = def;
+        }
+        if (!branched) {
+            uint32_t nxt = (uint32_t)sel.operand;
+            cur = (nxt == 0xffffu) ? (uint32_t)returnNode : nxt;
+        }
+
+        SDL_Log("beat: sel op=0x%04x seg=%d -> node 0x%04x (hp=%d ammo=%d kill=%d win=%d)",
+                sel.op, playSeg, cur, g.health, g.ammo, g.monsterKilled, g.reactionWindow);
+
+        // ---- Play the selected/substituted segment. ----
+        if (playSeg >= 0) {
+            uint32_t mask = lvl.activeZones(cur);   // zones of the DESTINATION beat accept clicks
+            uint32_t off = lvl.segOffset(playSeg);
+            g.monsterKilled = -1;                   // cleared per segment (qte_play_node)
+            if (off != 0xffffffffu && fmv.seekSegment(off)) {
+                c.fps = fmv.fps();
+                ClipEnd ce = playClip(c, mask, interactive);
+                if (ce == ClipEnd::Quit) quit = true;
+                // MonsterKilled: clip already cut; monsterKilled stays latched for the
+                // next scan (0x031x death entries). Eof/Skipped: nothing extra.
             }
         }
-        if (nextNode == (int32_t)0xffff || nextNode < 0) {
-            if (returnStack.empty()) break;
-            nextNode = (int32_t)returnStack.back(); returnStack.pop_back();
+
+        if (g.endgameArmed && g.endgameCountdown == 0) {
+            g.outcome = 2;
+            SDL_Log("endgame countdown EXPIRED -> outcome 2 (OUTATIME)");
         }
-        cur = (uint32_t)nextNode;
     }
 
-    SDL_Log("walk ended (%d beats, hp=%d)", guard, health);
+    SDL_Log("walk ended: outcome=%d beats=%d hp=%d ammo=%d", g.outcome, guard, g.health, g.ammo);
     if (audio) SDL_DestroyAudioStream(audio);
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(ren);
     SDL_DestroyWindow(win);
     SDL_Quit();
-    return 0;
+    // Outcome mapping (game_main_sequence): -1 complete, 1 fail, 2 out-of-time.
+    return g.outcome == -1 ? 0 : (int)g.outcome;
 }
