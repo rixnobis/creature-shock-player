@@ -1,7 +1,11 @@
 // Creature Shock player.
-//   crshock_player <file.avs|file.dat>              play a standalone stream
-//   crshock_player --dump <_LEVn.B32> <LEVELn.POS>  headless: dump the level graph
-//   crshock_player --seg <LEVELn.DAT> <.POS> <idx>  seek to segment idx, play it
+//   crshock_player <file.avs|file.dat>                       play a standalone stream
+//   crshock_player --dump <_LEVn.B32> <LEVELn.POS>           headless: dump the level graph
+//   crshock_player --seg  <LEVELn.DAT> <LEVELn.POS> <idx>    seek to segment idx, play it
+//   crshock_player --play <LEVELn.DAT> <_LEVn.B32> <LEVELn.POS> [startNodeHex]
+//                                                            walk the QTE node graph interactively
+//   crshock_player --sprtest <CRSHOCK_dir>                   sprite/palette loader self-test
+//   crshock_player --zonetest                                crosshair zone-classifier self-test
 //
 // Foundation for the QTE engine: milestone 1 = FMV playback; this adds .DAT
 // segment seek + the .B32/.POS sequencer spine (Level). Input/HUD layers next.
@@ -171,10 +175,14 @@ int main(int argc, char** argv) {
     if (argc < 2) {
         std::fprintf(stderr,
             "usage:\n"
-            "  %s <file.avs|file.dat>\n"
-            "  %s --dump <_LEVn.B32> <LEVELn.POS>\n"
-            "  %s --seg <LEVELn.DAT> <LEVELn.POS> <segIdx>\n",
-            argv[0], argv[0], argv[0]);
+            "  %s <file.avs|file.dat>                                  play a standalone stream\n"
+            "  %s --dump <_LEVn.B32> <LEVELn.POS>                      dump the level graph (headless)\n"
+            "  %s --seg  <LEVELn.DAT> <LEVELn.POS> <segIdx>            seek to a segment and play it\n"
+            "  %s --play <LEVELn.DAT> <_LEVn.B32> <LEVELn.POS> [startNodeHex]\n"
+            "                                                          walk the QTE node graph interactively\n"
+            "  %s --sprtest <CRSHOCK_dir>                              sprite/palette loader self-test\n"
+            "  %s --zonetest                                           crosshair zone-classifier self-test\n",
+            argv[0], argv[0], argv[0], argv[0], argv[0], argv[0]);
         return 2;
     }
 
