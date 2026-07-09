@@ -1,0 +1,166 @@
+#include "game.h"
+#include "fmv.h"
+#include "level.h"
+#include <SDL3/SDL.h>
+#include <cstdio>
+#include <utility>
+#include <vector>
+
+namespace {
+
+// One node's decoded content (a run of entries to op==0).
+struct NodeInfo {
+    int playSeg = -1;                 // .POS segment index to play (first entry with a valid param)
+    uint32_t activeMask = 0;          // hittable zones (OR of 0x1xx low bytes)
+    int32_t defaultNext = -1;         // miss/timeout target (operand of last control entry); 0xffff=return
+    std::vector<std::pair<uint16_t, int32_t>> zones;  // {zone code, branch target} for hittable zones
+};
+
+NodeInfo parseNode(const Level& lvl, uint32_t nodeOff) {
+    NodeInfo n;
+    int32_t lastOperand = -1;
+    for (uint32_t o = nodeOff; lvl.valid(o); o += 8) {
+        Level::Entry e = lvl.at(o);
+        if (e.isTerminator()) break;
+        // segment to play = first zone/action entry whose param is a real .POS index
+        if (n.playSeg < 0 && (e.family() == 1 || e.family() == 3) &&
+            e.param != 0xffff && e.param < (uint16_t)lvl.posCount())
+            n.playSeg = e.param;
+        // hittable zones: 0x1xx entries with a nonzero low byte (Z_ANY 0x100 is not shootable)
+        if (e.isZone() && (e.op & 0xff) != 0)
+            n.zones.emplace_back(e.op, e.operand);
+        lastOperand = e.operand;   // default-next rides on the last real entry (the c0x4/action)
+    }
+    n.activeMask = lvl.activeZones(nodeOff);
+    n.defaultNext = lastOperand;
+    return n;
+}
+
+// Play one segment (fmv already seeked+primed). Returns: >=0 hit-branch target,
+// -1 no hit (use default), -2 quit.
+int playSegment(SDL_Renderer* ren, SDL_Texture* tex, SDL_AudioStream* audio,
+                Fmv& fmv, const NodeInfo& node, int fps) {
+    std::vector<uint8_t> rgba(Fmv::WIDTH * Fmv::HEIGHT * 4);
+    const double frame_ms = 1000.0 / fps;
+    Uint64 next = SDL_GetTicks();
+    int hit = -1;
+
+    while (true) {
+        bool fired = false;
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_EVENT_QUIT) return -2;
+            if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) return -2;
+            if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT)
+                fired = true;
+        }
+        if (!fmv.nextFrame()) break;   // segment ended
+
+        auto pcm = fmv.takeAudio();
+        if (audio && !pcm.empty()) SDL_PutAudioStreamData(audio, pcm.data(), (int)pcm.size());
+
+        float mx, my;
+        Uint32 btn = SDL_GetMouseState(&mx, &my);
+        float lx, ly;
+        SDL_RenderCoordinatesFromWindow(ren, mx, my, &lx, &ly);
+        bool shield = (btn & SDL_BUTTON_MASK(SDL_BUTTON_RIGHT)) != 0;
+
+        if (fired && hit < 0) {   // first hit this segment wins
+            uint32_t z = Level::classifyZone((int)lx, (int)ly, node.activeMask);
+            if (z) {
+                for (auto& zn : node.zones)
+                    if ((zn.first & 0xff) == (z & 0xff)) { hit = zn.second; break; }
+            }
+        }
+
+        fmv.toRGBA(rgba.data());
+        SDL_UpdateTexture(tex, nullptr, rgba.data(), Fmv::WIDTH * 4);
+        SDL_RenderClear(ren);
+        SDL_RenderTexture(ren, tex, nullptr, nullptr);
+
+        // crosshair: green ring while shielding, amber otherwise
+        if (shield) SDL_SetRenderDrawColor(ren, 0x40, 0xd0, 0xff, 0xff);
+        else SDL_SetRenderDrawColor(ren, 0xff, 0xc0, 0x30, 0xff);
+        SDL_RenderLine(ren, lx - 5, ly, lx + 5, ly);
+        SDL_RenderLine(ren, lx, ly - 5, lx, ly + 5);
+        if (shield) { SDL_FRect r{lx - 8, ly - 8, 16, 16}; SDL_RenderRect(ren, &r); }
+
+        SDL_RenderPresent(ren);
+
+        next += (Uint64)(frame_ms + 0.5);
+        Uint64 now = SDL_GetTicks();
+        if (now < next) SDL_Delay((Uint32)(next - now));
+        else next = now;
+    }
+    return hit;
+}
+
+}  // namespace
+
+int runInteractive(const std::string& datPath, const std::string& b32Path,
+                   const std::string& posPath, uint32_t startNode) {
+    Level lvl;
+    if (!lvl.load(b32Path, posPath)) { std::fprintf(stderr, "level load failed\n"); return 1; }
+    Fmv fmv;
+    if (!fmv.open(datPath)) { std::fprintf(stderr, "cannot open .DAT %s\n", datPath.c_str()); return 1; }
+
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) { SDL_Log("SDL_Init: %s", SDL_GetError()); return 1; }
+    const int scale = 3;
+    SDL_Window* win = nullptr;
+    SDL_Renderer* ren = nullptr;
+    if (!SDL_CreateWindowAndRenderer("Creature Shock", Fmv::WIDTH * scale, Fmv::HEIGHT * scale,
+                                     SDL_WINDOW_RESIZABLE, &win, &ren)) {
+        SDL_Log("CreateWindowAndRenderer: %s", SDL_GetError());
+        return 1;
+    }
+    SDL_SetRenderLogicalPresentation(ren, Fmv::WIDTH, Fmv::HEIGHT, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    SDL_Texture* tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
+                                         Fmv::WIDTH, Fmv::HEIGHT);
+    SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
+    SDL_AudioSpec spec = {};
+    spec.format = SDL_AUDIO_U8;
+    spec.channels = 1;
+    spec.freq = 21739;
+    SDL_AudioStream* audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+    if (audio) SDL_ResumeAudioStreamDevice(audio);
+
+    std::vector<uint32_t> returnStack;
+    uint32_t cur = startNode;
+    bool quit = false;
+    int guard = 0;   // cap runaway loops (fight nodes default back to the root)
+
+    while (!quit && lvl.valid(cur) && guard++ < 500) {
+        NodeInfo node = parseNode(lvl, cur);
+        SDL_Log("node@0x%04x  seg=%d  mask=0x%02x  zones=%zu  default=0x%x",
+                cur, node.playSeg, node.activeMask, node.zones.size(), (uint32_t)node.defaultNext);
+
+        int decision = -1;   // -1 use default, >=0 branch target, -2 quit
+        if (node.playSeg >= 0) {
+            uint32_t off = lvl.segOffset(node.playSeg);
+            if (off != 0xffffffffu && fmv.seekSegment(off))
+                decision = playSegment(ren, tex, audio, fmv, node, fmv.fps());
+        }
+        if (decision == -2) { quit = true; break; }
+
+        int32_t nextNode;
+        if (decision >= 0) {
+            nextNode = decision;                 // hit -> zone branch
+        } else if (node.defaultNext == (int32_t)0xffff || node.defaultNext == -1) {
+            if (returnStack.empty()) break;      // RETURN with empty stack = level done
+            nextNode = (int32_t)returnStack.back();
+            returnStack.pop_back();
+        } else {
+            nextNode = node.defaultNext;         // miss -> default-next
+        }
+        if (nextNode < 0) break;
+        cur = (uint32_t)nextNode;
+    }
+
+    SDL_Log("walk ended (%d nodes visited)", guard);
+    if (audio) SDL_DestroyAudioStream(audio);
+    SDL_DestroyTexture(tex);
+    SDL_DestroyRenderer(ren);
+    SDL_DestroyWindow(win);
+    SDL_Quit();
+    return 0;
+}

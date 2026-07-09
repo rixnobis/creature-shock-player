@@ -7,6 +7,7 @@
 // segment seek + the .B32/.POS sequencer spine (Level). Input/HUD layers next.
 #include "fmv.h"
 #include "level.h"
+#include "game.h"
 #include <SDL3/SDL.h>
 #include <cstdio>
 #include <cstring>
@@ -106,6 +107,12 @@ int main(int argc, char** argv) {
         std::printf("%s (%d/%zu)\n", fail ? "FAIL" : "PASS", (int)(sizeof(cases)/sizeof(cases[0])) - fail,
                     sizeof(cases) / sizeof(cases[0]));
         return fail ? 1 : 0;
+    }
+
+    if (argc >= 5 && std::strcmp(argv[1], "--play") == 0) {
+        // --play <LEVELn.DAT> <_LEVn.B32> <LEVELn.POS> [startNodeHex]
+        uint32_t start = (argc >= 6) ? (uint32_t)std::strtoul(argv[5], nullptr, 0) : 0x310;
+        return runInteractive(argv[2], argv[3], argv[4], start);
     }
 
     if (argc >= 4 && std::strcmp(argv[1], "--dump") == 0) {
