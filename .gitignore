@@ -8,3 +8,11 @@
 *~
 .DS_Store
 compile_commands.json
+
+# MSVC
+*.user
+*.pdb
+*.exe
+*.log
+x64/
+.vs/
