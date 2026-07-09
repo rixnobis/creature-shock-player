@@ -85,9 +85,26 @@ std::string dirOf(const std::string& p) {
 struct Assets {
     Palette pal;
     Sprite shield, panel, bomb;
-    bool haveShield = false, havePanel = false, haveBomb = false;
+    Sprite dir[16];            // DIR0..DIRF = 16 frames of the animated nav marker
+    bool haveShield = false, havePanel = false, haveBomb = false, haveDir = false;
     int bombs = 3;
 };
+
+// Representative screen center for a zone's low-byte region, from qte_classify_zone
+// geometry (x bands 0x14/0x50/0xa0/0xef/300; y corners 9/0xbf). HEURISTIC positions
+// for drawing the nav marker - verify placement on screen.
+void zoneCenter(uint16_t low, int& x, int& y) {
+    x = Fmv::WIDTH / 2; y = Fmv::HEIGHT / 2;
+    switch (low) {
+        case 0x02: x = 18;  y = 100; break;   // left
+        case 0x08: x = 116; y = 100; break;   // center-left
+        case 0x01: x = 196; y = 100; break;   // center-right
+        case 0x10: x = 196; y = 100; break;   // center-right (alt bit)
+        case 0x04: x = 300; y = 100; break;   // right
+        case 0x20: x = 160; y = 14;  break;   // top
+        case 0x40: x = 160; y = 184; break;   // bottom
+    }
+}
 
 void drawHud(uint8_t* rgba, const Assets& a, int health, int maxHealth) {
     if (a.havePanel) a.panel.blit(rgba, Fmv::WIDTH, Fmv::HEIGHT, 0x13f, 0x93, a.pal);
@@ -125,7 +142,8 @@ struct Result { Outcome outcome = Outcome::EndOfClip; int zoneIdx = -1; };
 
 // Composite + present one frame (video already decoded into fmv). Red-washes 0x0401
 // damage frames; draws HUD, shield sprite, crosshair.
-void present(Ctx& c, std::vector<uint8_t>& rgba, float lx, float ly, bool shield, bool dmgFrame) {
+void present(Ctx& c, std::vector<uint8_t>& rgba, const Beat& b, int tick, float lx, float ly,
+             bool shield, bool dmgFrame) {
     c.fmv->toRGBA(rgba.data());
     if (dmgFrame)
         for (int i = 0; i < Fmv::WIDTH * Fmv::HEIGHT; i++) {
@@ -133,6 +151,12 @@ void present(Ctx& c, std::vector<uint8_t>& rgba, float lx, float ly, bool shield
             o[0] = (uint8_t)(128 + o[0] / 2); o[1] /= 4; o[2] /= 4;
         }
     drawHud(rgba.data(), *c.assets, *c.health, c.maxHealth);
+    // Nav markers: animated DIRx cursor at each live zone's screen region ("go here").
+    if (c.assets->haveDir)
+        for (const Zone& z : b.zones) {
+            int zx, zy; zoneCenter(z.low, zx, zy);
+            c.assets->dir[(tick / 3) % 16].blit(rgba.data(), Fmv::WIDTH, Fmv::HEIGHT, zx, zy, c.assets->pal);
+        }
     if (shield && c.assets->haveShield)
         c.assets->shield.blit(rgba.data(), Fmv::WIDTH, Fmv::HEIGHT, (int)lx, (int)ly, c.assets->pal);
     SDL_UpdateTexture(c.tex, nullptr, rgba.data(), Fmv::WIDTH * 4);
@@ -177,6 +201,7 @@ Result playClip(Ctx& c, const Beat& b, int& reactionWindow) {
     Uint64 next = SDL_GetTicks();
     Result r;
     int hitZone = -1;
+    int tick = 0;
 
     while (true) {
         float lx = 160, ly = 100; bool shield = false, quit = false;
@@ -199,7 +224,7 @@ Result playClip(Ctx& c, const Beat& b, int& reactionWindow) {
                     if ((b.zones[i].low & 0xff) == (z & 0xff)) { hitZone = (int)i; break; }
         }
 
-        present(c, rgba, lx, ly, shield, dmgFrame);
+        present(c, rgba, b, tick++, lx, ly, shield, dmgFrame);
         pace(next, frame_ms);
     }
     if (hitZone >= 0) { r.outcome = Outcome::ZoneHit; r.zoneIdx = hitZone; }
@@ -214,6 +239,7 @@ Result holdForChoice(Ctx& c, const Beat& b, int& reactionWindow) {
     const double frame_ms = 1000.0 / c.fps;
     Uint64 next = SDL_GetTicks();
     Result r;
+    int tick = 0;
 
     while (true) {
         float lx = 160, ly = 100; bool shield = false, quit = false;
@@ -235,7 +261,7 @@ Result holdForChoice(Ctx& c, const Beat& b, int& reactionWindow) {
                 return r;
             }
         }
-        present(c, rgba, lx, ly, shield, false);
+        present(c, rgba, b, tick++, lx, ly, shield, false);
         pace(next, frame_ms);
     }
 }
@@ -255,6 +281,12 @@ int runInteractive(const std::string& datPath, const std::string& b32Path,
     assets.haveShield = assets.shield.load(base + "/SPR/SHIELD.SPR");
     assets.havePanel = assets.panel.load(base + "/SPR/PANEL.SPR");
     assets.haveBomb = assets.bomb.load(base + "/SPR/BOMB.SPR");
+    bool allDir = true;
+    for (int i = 0; i < 16; i++) {
+        char nm[32]; std::snprintf(nm, sizeof nm, "/SPR/DIR%X.SPR", i);
+        allDir &= assets.dir[i].load(base + nm);
+    }
+    assets.haveDir = allDir;
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) { SDL_Log("SDL_Init: %s", SDL_GetError()); return 1; }
     const int scale = 3;
