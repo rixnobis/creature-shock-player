@@ -150,7 +150,7 @@ int main(int argc, char** argv) {
     }
 
     if (argc >= 5 && std::strcmp(argv[1], "--seg") == 0) {
-        int idx = std::atoi(argv[4]);
+        int idx = (int)std::strtol(argv[4], nullptr, 0);   // base 0: accepts 0x.. hex or decimal
         // Resolve the segment's byte offset from the .POS table (u32 at idx*4).
         FILE* pf = std::fopen(argv[3], "rb");
         if (!pf) { std::fprintf(stderr, "cannot open .POS %s\n", argv[3]); return 1; }
