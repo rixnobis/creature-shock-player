@@ -166,8 +166,10 @@ void present(Ctx& c, std::vector<uint8_t>& rgba, const Beat& b, int tick, float 
     SDL_UpdateTexture(c.tex, nullptr, rgba.data(), Fmv::WIDTH * 4);
     SDL_RenderClear(c.ren);
     SDL_RenderTexture(c.ren, c.tex, nullptr, nullptr);
-    if (shield) SDL_SetRenderDrawColor(c.ren, 0x40, 0xd0, 0xff, 0xff);
-    else SDL_SetRenderDrawColor(c.ren, 0xff, 0xc0, 0x30, 0xff);
+    uint32_t overZone = b.mask ? Level::classifyZone((int)lx, (int)ly, b.mask) : 0;
+    if (shield) SDL_SetRenderDrawColor(c.ren, 0x40, 0xd0, 0xff, 0xff);          // blue: shielding
+    else if (overZone) SDL_SetRenderDrawColor(c.ren, 0x40, 0xff, 0x40, 0xff);   // green: over a clickable zone
+    else SDL_SetRenderDrawColor(c.ren, 0xff, 0xc0, 0x30, 0xff);                 // amber: default
     SDL_RenderLine(c.ren, lx - 5, ly, lx + 5, ly);
     SDL_RenderLine(c.ren, lx, ly - 5, lx, ly + 5);
     SDL_RenderPresent(c.ren);
@@ -220,10 +222,12 @@ Result playClip(Ctx& c, const Beat& b, int& reactionWindow) {
         bool dmgFrame = marker >= 0;
         if (dmgFrame && !shield) { *c.health -= (marker > 0 ? marker : 1); if (*c.health < 0) *c.health = 0; }
 
-        if (fired && hitZone < 0 && !b.zones.empty()) {
+        // A click QUEUES a zone (last valid click wins); the branch is taken at the
+        // segment's END, not mid-clip (The game queues the click and changes
+        // sequence when the current segment finishes). No timing window on the click.
+        if (fired && !b.zones.empty()) {
             uint32_t z = Level::classifyZone((int)lx, (int)ly, b.mask);
-            bool windowOpen = !b.fight || (std::rand() & 0xff) < reactionWindow;
-            if (z && windowOpen)
+            if (z)
                 for (size_t i = 0; i < b.zones.size(); i++)
                     if ((b.zones[i].low & 0xff) == (z & 0xff)) { hitZone = (int)i; break; }
         }
