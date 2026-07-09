@@ -140,6 +140,17 @@ struct Ctx {
 enum class Outcome { EndOfClip, ZoneHit, Quit };
 struct Result { Outcome outcome = Outcome::EndOfClip; int zoneIdx = -1; };
 
+// Is (px,py) inside the 0x0400 target's 1bpp silhouette mask? = a hit on the monster.
+bool targetHit(const Fmv::Target& t, int px, int py) {
+    if (!t.valid || t.mask.empty()) return false;
+    int lx = px - t.x, ly = py - t.y;
+    if (lx < 0 || ly < 0 || lx >= t.w || ly >= t.h) return false;
+    int bpr = t.w / 8;
+    int idx = ly * bpr + (lx >> 3);
+    if (idx < 0 || idx >= (int)t.mask.size()) return false;
+    return (t.mask[idx] & (0x80 >> (lx & 7))) != 0;
+}
+
 // Composite + present one frame (video already decoded into fmv). Red-washes 0x0401
 // damage frames; draws HUD, shield sprite, crosshair.
 void present(Ctx& c, std::vector<uint8_t>& rgba, const Beat& b, int tick, float lx, float ly,
@@ -161,6 +172,23 @@ void present(Ctx& c, std::vector<uint8_t>& rgba, const Beat& b, int tick, float 
                     uint8_t* o = rgba.data() + (y * Fmv::WIDTH + x) * 4;
                     o[1] = (uint8_t)(o[1] / 2 + 128);   // boost green, keep image visible
                 }
+    // 0x0400 shootable target: magenta silhouette overlay (validate it tracks the monster).
+    const Fmv::Target& t = c.fmv->target();
+    if (t.valid && !t.mask.empty()) {
+        int bpr = t.w / 8;
+        for (int r = 0; r < t.h; r++)
+            for (int col = 0; col < t.w; col++) {
+                int idx = r * bpr + (col >> 3);
+                if (idx >= (int)t.mask.size()) break;
+                if (t.mask[idx] & (0x80 >> (col & 7))) {
+                    int px = t.x + col, py = t.y + r;
+                    if (px >= 0 && px < Fmv::WIDTH && py >= 0 && py < Fmv::HEIGHT) {
+                        uint8_t* o = rgba.data() + (py * Fmv::WIDTH + px) * 4;
+                        o[0] = (uint8_t)(o[0] / 2 + 128); o[2] = (uint8_t)(o[2] / 2 + 128); o[1] /= 2;
+                    }
+                }
+            }
+    }
     if (shield && c.assets->haveShield)
         c.assets->shield.blit(rgba.data(), Fmv::WIDTH, Fmv::HEIGHT, (int)lx, (int)ly, c.assets->pal);
     SDL_UpdateTexture(c.tex, nullptr, rgba.data(), Fmv::WIDTH * 4);
@@ -222,14 +250,20 @@ Result playClip(Ctx& c, const Beat& b, int& reactionWindow) {
         bool dmgFrame = marker >= 0;
         if (dmgFrame && !shield) { *c.health -= (marker > 0 ? marker : 1); if (*c.health < 0) *c.health = 0; }
 
-        // A click QUEUES a zone (last valid click wins); the branch is taken at the
-        // segment's END, not mid-clip (The game queues the click and changes
-        // sequence when the current segment finishes). No timing window on the click.
-        if (fired && !b.zones.empty()) {
-            uint32_t z = Level::classifyZone((int)lx, (int)ly, b.mask);
-            if (z)
-                for (size_t i = 0; i < b.zones.size(); i++)
-                    if ((b.zones[i].low & 0xff) == (z & 0xff)) { hitZone = (int)i; break; }
+        // Shoot-the-monster takes PRIORITY over navigation: a click on the 0x0400
+        // target is a shot (never diverts you to a nav zone). Otherwise a click QUEUES
+        // a nav zone (last valid click wins), applied at the segment's END - not mid-clip
+        // (The game queues the click and changes sequence when the clip finishes).
+        if (fired) {
+            if (targetHit(c.fmv->target(), (int)lx, (int)ly)) {
+                SDL_Log("  monster HIT (crosshair %d,%d in 0x0400 target)", (int)lx, (int)ly);
+                // effect (which 0x0300 branch a hit triggers) TBD - validating hitbox first.
+            } else if (!b.zones.empty()) {
+                uint32_t z = Level::classifyZone((int)lx, (int)ly, b.mask);
+                if (z)
+                    for (size_t i = 0; i < b.zones.size(); i++)
+                        if ((b.zones[i].low & 0xff) == (z & 0xff)) { hitZone = (int)i; break; }
+            }
         }
 
         present(c, rgba, b, tick++, lx, ly, shield, dmgFrame);
@@ -351,15 +385,7 @@ int runInteractive(const std::string& datPath, const std::string& b32Path,
             reactionWindow = 0;
             if (b.primaryNext >= 0 && (uint32_t)b.primaryNext != 0xffff)
                 returnStack.push_back((uint32_t)b.primaryNext);   // [A2] push default-next on a branch
-            // A chosen zone can carry its own transition clip; play it before its target.
-            if (z.seg >= 0 && z.seg != 0xffff && z.seg < lvl.posCount()) {
-                uint32_t so = lvl.segOffset(z.seg);
-                if (so != 0xffffffffu && fmv.seekSegment(so)) {
-                    Beat lin;   // transition plays uninterrupted (no zones, no fight)
-                    playClip(c, lin, reactionWindow);
-                }
-            }
-            nextNode = z.next;
+            nextNode = z.next;   // branch straight to the zone's target (it plays its own clip)
         } else {
             reactionWindow += 4;
             int32_t def = (b.primaryNext >= 0) ? b.primaryNext

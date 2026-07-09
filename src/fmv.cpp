@@ -46,6 +46,7 @@ void Fmv::close() {
 bool Fmv::nextFrame() {
     if (!started_ || eof_) return false;
     marker0401_ = -1;   // reset per presented frame; accumulates across any blocks consumed for it
+    target_.valid = false;
     while (!eof_) {
         if (readBlock()) return true;   // this block presented a video frame
     }
@@ -90,7 +91,21 @@ bool Fmv::readBlock() {
             case 0x0103: decodeDelta(pl, plsz, 2, 3, 159, 66, 256 * 6, 0x2ca * 4); gotVideo = true; break;
             case 0x0200: audio_.insert(audio_.end(), pl, pl + plsz); break;   // 8-bit unsigned mono PCM
             case 0x0401: marker0401_ = (plsz >= 2) ? (int)rd16(pl) : 0; break;  // fight event (damage?) - diagnostic
-            default: break;   // 0x400 per-frame fight geom etc. ignored for playback
+            case 0x0400: {   // per-frame shootable target: [0,x,y,w,h] + 1bpp mask (w/8 bytes/row, h rows)
+                if (plsz >= 10) {
+                    target_.x = (int)rd16(pl + 2);
+                    target_.y = (int)rd16(pl + 4);
+                    target_.w = (int)rd16(pl + 6);
+                    target_.h = (int)rd16(pl + 8);
+                    uint32_t bpr = (uint32_t)target_.w / 8;
+                    uint32_t need = bpr * (uint32_t)target_.h;
+                    uint32_t avail = plsz - 10;
+                    target_.mask.assign(pl + 10, pl + 10 + (need < avail ? need : avail));
+                    target_.valid = target_.w > 0 && target_.h > 0;
+                }
+                break;
+            }
+            default: break;   // other records ignored for playback
         }
         off += sz;
     }

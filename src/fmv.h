@@ -49,6 +49,16 @@ public:
     // renderer can flag those frames so they can be matched by eye.
     int marker0401() const { return marker0401_; }
 
+    // Per-frame shootable-target from the 0x0400 record: a 1bpp silhouette mask
+    // (w pixels wide, w/8 bytes per row, h rows, MSB-first) at screen position (x,y).
+    // valid=false when the current frame carries no 0x0400. The target's hitbox.
+    struct Target {
+        bool valid = false;
+        int x = 0, y = 0, w = 0, h = 0;
+        std::vector<uint8_t> mask;
+    };
+    const Target& target() const { return target_; }
+
 private:
     bool readHeaderHere();  // read+validate a 20-byte segment header at the current file position
     bool readBlock();  // read+process one block; returns true if it produced a video frame
@@ -67,4 +77,5 @@ private:
     bool eof_ = false;
     int fps_ = 15;
     int marker0401_ = -1;   // 0x0401 value on the frame nextFrame() just produced (-1 = none)
+    Target target_;         // 0x0400 shootable target on the frame nextFrame() just produced
 };
