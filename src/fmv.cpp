@@ -7,14 +7,29 @@ bool Fmv::open(const std::string& path) {
     close();
     f_ = std::fopen(path.c_str(), "rb");
     if (!f_) return false;
+    if (!readHeaderHere()) { close(); return false; }   // segment 0 starts at offset 0
+    return true;
+}
+
+bool Fmv::seekSegment(uint32_t offset) {
+    if (!f_) return false;
+    if (std::fseek(f_, (long)offset, SEEK_SET) != 0) return false;
+    return readHeaderHere();
+}
+
+// Read the 20-byte segment header at the current file position and prime the
+// block chain. Resets the framebuffer/palette so a segment always starts clean
+// (each segment opens with an intra keyframe + palette).
+bool Fmv::readHeaderHere() {
     uint8_t hdr[20];
-    if (std::fread(hdr, 1, 20, f_) != 20) { close(); return false; }
-    if (rd16(hdr) != 0x5777) { close(); return false; }   // magic "wW"
+    if (std::fread(hdr, 1, 20, f_) != 20) return false;
+    if (rd16(hdr) != 0x5777) return false;   // magic "wW"
     fps_ = rd16(hdr + 10); if (fps_ <= 0) fps_ = 15;
     blockSize_ = rd16(hdr + 18);      // total size of block 0 incl. its 4-byte trailer
     hasNext_ = rd16(hdr + 16) != 0;   // header's copy of block[0].has_next
     std::memset(fb_, 0, sizeof fb_);
     std::memset(pal_, 0, sizeof pal_);
+    audio_.clear();
     started_ = true;
     eof_ = false;
     return true;

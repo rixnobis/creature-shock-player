@@ -10,6 +10,6 @@ endif()
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SDL3 REQUIRED IMPORTED_TARGET sdl3)
 
-add_executable(crshock_player src/main.cpp src/fmv.cpp)
+add_executable(crshock_player src/main.cpp src/fmv.cpp src/level.cpp)
 target_compile_options(crshock_player PRIVATE -Wall -Wextra)
 target_link_libraries(crshock_player PRIVATE PkgConfig::SDL3)

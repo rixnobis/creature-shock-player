@@ -1,28 +1,23 @@
-// Creature Shock FMV player (milestone 1): opens a .AVS/.DAT, plays the video
-// with muxed audio in an SDL3 window. Foundation for the QTE engine (asset
-// overlays + .B32/.POS sequencer + mouse input layer on top of this).
+// Creature Shock player.
+//   crshock_player <file.avs|file.dat>              play a standalone stream
+//   crshock_player --dump <_LEVn.B32> <LEVELn.POS>  headless: dump the level graph
+//   crshock_player --seg <LEVELn.DAT> <.POS> <idx>  seek to segment idx, play it
+//
+// Foundation for the QTE engine: milestone 1 = FMV playback; this adds .DAT
+// segment seek + the .B32/.POS sequencer spine (Level). Input/HUD layers next.
 #include "fmv.h"
+#include "level.h"
 #include <SDL3/SDL.h>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
-int main(int argc, char** argv) {
-    if (argc < 2) {
-        SDL_Log("usage: %s <file.avs|file.dat>", argv[0]);
-        return 2;
-    }
-
-    Fmv fmv;
-    if (!fmv.open(argv[1])) {
-        SDL_Log("failed to open/parse %s (bad magic or missing file)", argv[1]);
-        return 1;
-    }
-
+// Run the SDL window loop presenting an already-primed Fmv until EOF or quit.
+static int playLoop(Fmv& fmv) {
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
         SDL_Log("SDL_Init: %s", SDL_GetError());
         return 1;
     }
-
     const int scale = 3;
     SDL_Window* win = nullptr;
     SDL_Renderer* ren = nullptr;
@@ -32,12 +27,10 @@ int main(int argc, char** argv) {
         return 1;
     }
     SDL_SetRenderLogicalPresentation(ren, Fmv::WIDTH, Fmv::HEIGHT, SDL_LOGICAL_PRESENTATION_LETTERBOX);
-
     SDL_Texture* tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
                                          Fmv::WIDTH, Fmv::HEIGHT);
     SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
 
-    // 8-bit unsigned mono PCM ~21739 Hz (SB DSP time-constant 0xD2). Tunable if pitch is off.
     SDL_AudioSpec spec = {};
     spec.format = SDL_AUDIO_U8;
     spec.channels = 1;
@@ -59,8 +52,7 @@ int main(int argc, char** argv) {
             else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) running = false;
         }
         if (!running) break;
-
-        if (!fmv.nextFrame()) break;   // EOF
+        if (!fmv.nextFrame()) break;
         frames++;
 
         auto pcm = fmv.takeAudio();
@@ -75,7 +67,7 @@ int main(int argc, char** argv) {
         next += (Uint64)(frame_ms + 0.5);
         Uint64 now = SDL_GetTicks();
         if (now < next) SDL_Delay((Uint32)(next - now));
-        else next = now;   // fell behind; resync clock
+        else next = now;
     }
 
     SDL_Log("played %lu frames (%s)", frames, fmv.eof() ? "reached EOF" : "user quit");
@@ -85,4 +77,53 @@ int main(int argc, char** argv) {
     SDL_DestroyWindow(win);
     SDL_Quit();
     return 0;
+}
+
+int main(int argc, char** argv) {
+    if (argc >= 4 && std::strcmp(argv[1], "--dump") == 0) {
+        Level lvl;
+        if (!lvl.load(argv[2], argv[3])) { std::fprintf(stderr, "load failed\n"); return 1; }
+        lvl.dump();
+        return 0;
+    }
+
+    if (argc >= 5 && std::strcmp(argv[1], "--seg") == 0) {
+        int idx = std::atoi(argv[4]);
+        // Resolve the segment's byte offset from the .POS table (u32 at idx*4).
+        FILE* pf = std::fopen(argv[3], "rb");
+        if (!pf) { std::fprintf(stderr, "cannot open .POS %s\n", argv[3]); return 1; }
+        std::fseek(pf, (long)idx * 4, SEEK_SET);
+        uint8_t b[4];
+        uint32_t off = 0xffffffff;
+        if (std::fread(b, 1, 4, pf) == 4)
+            off = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+        std::fclose(pf);
+        if (off == 0xffffffff) { std::fprintf(stderr, "segment %d has no offset (0xffffffff)\n", idx); return 1; }
+
+        Fmv fmv;
+        if (!fmv.open(argv[2])) { std::fprintf(stderr, "cannot open .DAT %s\n", argv[2]); return 1; }
+        if (!fmv.seekSegment(off)) {
+            std::fprintf(stderr, "seek to segment %d @0x%x failed (bad magic there?)\n", idx, off);
+            return 1;
+        }
+        SDL_Log("playing segment %d @0x%x of %s", idx, off, argv[2]);
+        return playLoop(fmv);
+    }
+
+    if (argc < 2) {
+        std::fprintf(stderr,
+            "usage:\n"
+            "  %s <file.avs|file.dat>\n"
+            "  %s --dump <_LEVn.B32> <LEVELn.POS>\n"
+            "  %s --seg <LEVELn.DAT> <LEVELn.POS> <segIdx>\n",
+            argv[0], argv[0], argv[0]);
+        return 2;
+    }
+
+    Fmv fmv;
+    if (!fmv.open(argv[1])) {
+        std::fprintf(stderr, "failed to open/parse %s (bad magic or missing file)\n", argv[1]);
+        return 1;
+    }
+    return playLoop(fmv);
 }

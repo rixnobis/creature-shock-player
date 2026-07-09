@@ -26,6 +26,11 @@ public:
     bool open(const std::string& path);
     void close();
 
+    // Reposition an already-open file to a segment whose 0x5777 header starts at
+    // `offset` bytes in (LEVELn.DAT is a concatenation of independent FMV segments,
+    // located via the .POS table). Resets decode state; play with nextFrame().
+    bool seekSegment(uint32_t offset);
+
     // Advance until the next video frame is presented. Returns false at EOF.
     bool nextFrame();
 
@@ -40,6 +45,7 @@ public:
     bool eof() const { return eof_; }
 
 private:
+    bool readHeaderHere();  // read+validate a 20-byte segment header at the current file position
     bool readBlock();  // read+process one block; returns true if it produced a video frame
     void decodeIntra(const uint8_t* pl, uint32_t sz);
     void decodeDelta(const uint8_t* pl, uint32_t sz, int tw, int th,
