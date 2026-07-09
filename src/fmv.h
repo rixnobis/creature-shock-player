@@ -44,6 +44,11 @@ public:
     int fps() const { return fps_; }
     bool eof() const { return eof_; }
 
+    // Diagnostic: the 0x0401 marker value present on the current frame, or -1 if
+    // none. 0x0401 is a fight-only record (see SHOCK.LE); this exposes it so the
+    // renderer can flag those frames so they can be matched by eye.
+    int marker0401() const { return marker0401_; }
+
 private:
     bool readHeaderHere();  // read+validate a 20-byte segment header at the current file position
     bool readBlock();  // read+process one block; returns true if it produced a video frame
@@ -61,4 +66,5 @@ private:
     bool started_ = false;
     bool eof_ = false;
     int fps_ = 15;
+    int marker0401_ = -1;   // 0x0401 value on the frame nextFrame() just produced (-1 = none)
 };

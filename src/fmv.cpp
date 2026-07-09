@@ -45,6 +45,7 @@ void Fmv::close() {
 
 bool Fmv::nextFrame() {
     if (!started_ || eof_) return false;
+    marker0401_ = -1;   // reset per presented frame; accumulates across any blocks consumed for it
     while (!eof_) {
         if (readBlock()) return true;   // this block presented a video frame
     }
@@ -88,7 +89,8 @@ bool Fmv::readBlock() {
             case 0x0102: decodeDelta(pl, plsz, 2, 2, 159, 99, 256 * 4, 0x2ef * 4); gotVideo = true; break;
             case 0x0103: decodeDelta(pl, plsz, 2, 3, 159, 66, 256 * 6, 0x2ca * 4); gotVideo = true; break;
             case 0x0200: audio_.insert(audio_.end(), pl, pl + plsz); break;   // 8-bit unsigned mono PCM
-            default: break;   // 0x400/0x401 overlays etc. ignored for playback
+            case 0x0401: marker0401_ = (plsz >= 2) ? (int)rd16(pl) : 0; break;  // fight event (damage?) - diagnostic
+            default: break;   // 0x400 per-frame fight geom etc. ignored for playback
         }
         off += sz;
     }

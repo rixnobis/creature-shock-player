@@ -65,6 +65,15 @@ static int playLoop(Fmv& fmv) {
         if (audio && !pcm.empty()) SDL_PutAudioStreamData(audio, pcm.data(), (int)pcm.size());
 
         fmv.toRGBA(rgba.data());
+        if (fmv.marker0401() >= 0) {   // frame carries a 0x0401 marker: red-wash it for correlation
+            for (int i = 0; i < Fmv::WIDTH * Fmv::HEIGHT; i++) {
+                uint8_t* o = rgba.data() + i * 4;
+                o[0] = (uint8_t)(128 + o[0] / 2);   // push red up
+                o[1] /= 4;                           // knock green/blue down
+                o[2] /= 4;
+            }
+            SDL_Log("  >> 0x0401 marker=%d on frame %lu", fmv.marker0401(), frames);
+        }
         SDL_UpdateTexture(tex, nullptr, rgba.data(), Fmv::WIDTH * 4);
         SDL_RenderClear(ren);
         SDL_RenderTexture(ren, tex, nullptr, nullptr);
