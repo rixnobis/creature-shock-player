@@ -44,9 +44,20 @@ std::string dirOf(const std::string& p) {
 
 struct Assets {
     Palette pal;
-    Sprite shield;
-    bool haveShield = false;
+    Sprite shield, panel, bomb;
+    bool haveShield = false, havePanel = false, haveBomb = false;
+    int bombs = 3;   // DAT_be614 init
 };
+
+// HUD sprite positions are the exact (x,y) anchor coords from draw_hud@0x11b05.
+void drawHud(uint8_t* rgba, const Assets& a) {
+    if (a.havePanel) a.panel.blit(rgba, Fmv::WIDTH, Fmv::HEIGHT, 0x13f, 0x93, a.pal);  // bottom-right frame
+    if (a.haveBomb) {  // up to 3 bomb icons at x=0x107, y=0x9c/0xaa/0xb8
+        const int by[3] = {0x9c, 0xaa, 0xb8};
+        for (int i = 0; i < a.bombs && i < 3; i++)
+            a.bomb.blit(rgba, Fmv::WIDTH, Fmv::HEIGHT, 0x107, by[i], a.pal);
+    }
+}
 
 // Play one segment. `reactionWindow` gates whether an on-zone shot actually lands
 // (game model: hit registers only when rand()&0xff < window). Returns >=0 hit
@@ -88,6 +99,7 @@ int playSegment(SDL_Renderer* ren, SDL_Texture* tex, SDL_AudioStream* audio, Fmv
         }
 
         fmv.toRGBA(rgba.data());
+        drawHud(rgba.data(), assets);
         // shield sprite composited at the crosshair while RMB held
         if (shield && assets.haveShield)
             assets.shield.blit(rgba.data(), Fmv::WIDTH, Fmv::HEIGHT, (int)lx, (int)ly, assets.pal);
@@ -126,6 +138,8 @@ int runInteractive(const std::string& datPath, const std::string& b32Path,
     std::string base = dirOf(datPath);
     assets.pal.load(base + "/PAL/DEFAULT.PAL");
     assets.haveShield = assets.shield.load(base + "/SPR/SHIELD.SPR");
+    assets.havePanel = assets.panel.load(base + "/SPR/PANEL.SPR");
+    assets.haveBomb = assets.bomb.load(base + "/SPR/BOMB.SPR");
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) { SDL_Log("SDL_Init: %s", SDL_GetError()); return 1; }
     const int scale = 3;
