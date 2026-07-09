@@ -40,7 +40,7 @@ static int playLoop(Fmv& fmv) {
     SDL_AudioSpec spec = {};
     spec.format = SDL_AUDIO_U8;
     spec.channels = 1;
-    spec.freq = 21739;
+    spec.freq = fmv.sampleRate();   // from the VOC time constant (22222 Hz in practice)
     SDL_AudioStream* audio =
         SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
     if (audio) SDL_ResumeAudioStreamDevice(audio);
@@ -62,7 +62,13 @@ static int playLoop(Fmv& fmv) {
         frames++;
 
         auto pcm = fmv.takeAudio();
-        if (audio && !pcm.empty()) SDL_PutAudioStreamData(audio, pcm.data(), (int)pcm.size());
+        if (audio && !pcm.empty()) {
+            if (spec.freq != fmv.sampleRate()) {   // VOC TC changed: retune the stream input
+                spec.freq = fmv.sampleRate();
+                SDL_SetAudioStreamFormat(audio, &spec, nullptr);
+            }
+            SDL_PutAudioStreamData(audio, pcm.data(), (int)pcm.size());
+        }
 
         fmv.toRGBA(rgba.data());
         if (fmv.marker0401() >= 0) {   // frame carries a 0x0401 marker: red-wash it for correlation

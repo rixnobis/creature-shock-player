@@ -25,11 +25,16 @@ bool Fmv::readHeaderHere() {
     if (std::fread(hdr, 1, 20, f_) != 20) return false;
     if (rd16(hdr) != 0x5777) return false;   // magic "wW"
     fps_ = rd16(hdr + 10); if (fps_ <= 0) fps_ = 15;
+    totalFrames_ = rd16(hdr + 12);    // block/frame count (the game's be484)
     blockSize_ = rd16(hdr + 18);      // total size of block 0 incl. its 4-byte trailer
     hasNext_ = rd16(hdr + 16) != 0;   // header's copy of block[0].has_next
     std::memset(fb_, 0, sizeof fb_);
     std::memset(pal_, 0, sizeof pal_);
     audio_.clear();
+    vocHdrNeed_ = 6;                  // the audio stream opens with a VOC block header
+    vocDataLeft_ = 0;
+    vocStop_ = false;
+    vocHdrBuf_.clear();
     started_ = true;
     eof_ = false;
     return true;
@@ -51,6 +56,41 @@ bool Fmv::nextFrame() {
         if (readBlock()) return true;   // this block presented a video frame
     }
     return false;
+}
+
+// The 0x200 records slice a continuous byte stream of Creative-VOC Sound-Data
+// blocks: [01][len24][TC][codec] + (len24-2) sample bytes, i.e. a 6-byte header
+// every 4+len24 bytes (8192 in practice). SHOCK.LE's driver (FUN_0004becc)
+// parses exactly this header per 8KB chunk: rate = 1000000/(256-TC), and blocks
+// with TC < 200 get sample-doubled into the fixed-rate mixer. We strip headers
+// (they are NOT samples - feeding them to the DAC was the periodic click),
+// track the rate, and pass samples through (codec 0 = 8-bit unsigned mono).
+void Fmv::feedAudio(const uint8_t* p, uint32_t n) {
+    while (n > 0 && !vocStop_) {
+        if (vocDataLeft_ > 0) {
+            uint32_t take = vocDataLeft_ < n ? vocDataLeft_ : n;
+            audio_.insert(audio_.end(), p, p + take);
+            p += take; n -= take; vocDataLeft_ -= take;
+            if (vocDataLeft_ == 0) vocHdrNeed_ = 6;   // next block header follows
+        } else {
+            uint32_t take = vocHdrNeed_ < n ? vocHdrNeed_ : n;
+            vocHdrBuf_.insert(vocHdrBuf_.end(), p, p + take);
+            p += take; n -= take; vocHdrNeed_ -= take;
+            if (vocHdrNeed_ == 0) {
+                if (vocHdrBuf_[0] == 0x01) {
+                    uint32_t len = vocHdrBuf_[1] | (vocHdrBuf_[2] << 8) | (vocHdrBuf_[3] << 16);
+                    uint8_t tc = vocHdrBuf_[4];
+                    sampleRate_ = 1000000 / (256 - (int)tc);
+                    if (vocHdrBuf_[5] != 0)
+                        std::fprintf(stderr, "fmv: VOC codec %u unsupported (passthrough)\n", vocHdrBuf_[5]);
+                    vocDataLeft_ = len >= 2 ? len - 2 : 0;
+                } else {
+                    vocStop_ = true;   // terminator (00) or unknown block: audio done
+                }
+                vocHdrBuf_.clear();
+            }
+        }
+    }
 }
 
 // Read one whole block (blockSize_ bytes incl. trailer), walk its records, and
@@ -89,7 +129,7 @@ bool Fmv::readBlock() {
             case 0x0101: decodeDelta(pl, plsz, 3, 3, 106, 66, 256 * 9, 0x327 * 4); gotVideo = true; break;
             case 0x0102: decodeDelta(pl, plsz, 2, 2, 159, 99, 256 * 4, 0x2ef * 4); gotVideo = true; break;
             case 0x0103: decodeDelta(pl, plsz, 2, 3, 159, 66, 256 * 6, 0x2ca * 4); gotVideo = true; break;
-            case 0x0200: audio_.insert(audio_.end(), pl, pl + plsz); break;   // 8-bit unsigned mono PCM
+            case 0x0200: feedAudio(pl, plsz); break;   // VOC Sound-Data block stream
             case 0x0401: marker0401_ = (plsz >= 2) ? (int)rd16(pl) : 0; break;  // fight event (damage?) - diagnostic
             case 0x0400: {   // per-frame shootable target: [0,x,y,w,h] + 1bpp mask (w/8 bytes/row, h rows)
                 if (plsz >= 10) {

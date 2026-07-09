@@ -44,6 +44,17 @@ public:
     int fps() const { return fps_; }
     bool eof() const { return eof_; }
 
+    // Sample rate from the VOC time constant (rate = 1000000/(256-TC)). The 0x200
+    // byte stream is a sequence of VOC Sound-Data blocks (01 [len24] [TC] [codec] +
+    // samples, tiling every 4+len24 = 8192 bytes), NOT bare PCM - measured against
+    // SHOCK.LE's sound driver (FUN_0004becc parses exactly this header) and 3GL.AVS
+    // bytes (TC=0xD3 -> 22222 Hz, codec 0 = 8-bit unsigned).
+    int sampleRate() const { return sampleRate_; }
+
+    // Total block/frame count from the segment header (+12); the game's be484
+    // (drives the "zones display in the last 25 frames" rule).
+    int totalFrames() const { return totalFrames_; }
+
     // Diagnostic: the 0x0401 marker value present on the current frame, or -1 if
     // none. 0x0401 is a fight-only record (see SHOCK.LE); this exposes it so the
     // renderer can flag those frames so they can be matched by eye.
@@ -62,6 +73,7 @@ public:
 private:
     bool readHeaderHere();  // read+validate a 20-byte segment header at the current file position
     bool readBlock();  // read+process one block; returns true if it produced a video frame
+    void feedAudio(const uint8_t* p, uint32_t n);  // VOC-block parser over the 0x200 byte stream
     void decodeIntra(const uint8_t* pl, uint32_t sz);
     void decodeDelta(const uint8_t* pl, uint32_t sz, int tw, int th,
                      int cols, int rows, uint32_t ctrlOff, uint32_t idxOff);
@@ -76,6 +88,12 @@ private:
     bool started_ = false;
     bool eof_ = false;
     int fps_ = 15;
+    int totalFrames_ = 0;
+    int sampleRate_ = 22222;      // updated from each VOC block's TC
+    uint32_t vocHdrNeed_ = 6;     // header bytes still to accumulate (may split across records)
+    uint32_t vocDataLeft_ = 0;    // sample bytes left in the current VOC block
+    bool vocStop_ = false;        // hit a VOC terminator / non-01 block
+    std::vector<uint8_t> vocHdrBuf_;
     int marker0401_ = -1;   // 0x0401 value on the frame nextFrame() just produced (-1 = none)
     Target target_;         // 0x0400 shootable target on the frame nextFrame() just produced
 };

@@ -268,7 +268,12 @@ ClipEnd playClip(Ctx& c, uint32_t mask, bool interactive) {
         frame++;
 
         auto pcm = c.fmv->takeAudio();
-        if (c.audio && !pcm.empty()) SDL_PutAudioStreamData(c.audio, pcm.data(), (int)pcm.size());
+        if (c.audio && !pcm.empty()) {
+            SDL_AudioSpec in = {};
+            in.format = SDL_AUDIO_U8; in.channels = 1; in.freq = c.fmv->sampleRate();
+            SDL_SetAudioStreamFormat(c.audio, &in, nullptr);   // retunes if the VOC TC changed
+            SDL_PutAudioStreamData(c.audio, pcm.data(), (int)pcm.size());
+        }
 
         if (g.endgameArmed && g.endgameCountdown > 0) g.endgameCountdown--;
 
@@ -315,7 +320,10 @@ ClipEnd playClip(Ctx& c, uint32_t mask, bool interactive) {
             }
         }
 
-        uint32_t over = mask ? Level::classifyZone((int)lx, (int)ly, mask) : 0;
+        // Zones telegraph (cursor settles/points) only in the clip's LAST 25 frames,
+        // or any time a monster is aimable - measured (qte_frame_input vs be484).
+        bool zonesShown = g.aimActive || frame >= c.fmv->totalFrames() - 25;
+        uint32_t over = (mask && zonesShown) ? Level::classifyZone((int)lx, (int)ly, mask) : 0;
         stepCursor(g, over);
         if (blastFrame >= 1 && blastFrame <= 4) blastFrame++;
         present(c, rgba, mask, lx, ly, shield, dmgFrame,
@@ -389,7 +397,7 @@ int runInteractive(const std::string& datPath, const std::string& b32Path,
     SDL_AudioSpec spec = {};
     spec.format = SDL_AUDIO_U8;
     spec.channels = 1;
-    spec.freq = 21739;
+    spec.freq = fmv.sampleRate();   // from the VOC time constant (22222 Hz in practice)
     SDL_AudioStream* audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
     if (audio) SDL_ResumeAudioStreamDevice(audio);
 
