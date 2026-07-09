@@ -385,7 +385,17 @@ int runInteractive(const std::string& datPath, const std::string& b32Path,
             reactionWindow = 0;
             if (b.primaryNext >= 0 && (uint32_t)b.primaryNext != 0xffff)
                 returnStack.push_back((uint32_t)b.primaryNext);   // [A2] push default-next on a branch
-            nextNode = z.next;   // branch straight to the zone's target (it plays its own clip)
+            // Play the zone's own segment as the navigation TRANSITION, then arrive at its
+            // target. (Restored: nav needs this; the earlier spurious-segment issue was
+            // shoot-clicks diverting to a nav zone, now fixed by monster-shot priority.)
+            if (z.seg >= 0 && z.seg != 0xffff && z.seg < lvl.posCount()) {
+                uint32_t so = lvl.segOffset(z.seg);
+                if (so != 0xffffffffu && fmv.seekSegment(so)) {
+                    Beat lin;   // transition plays uninterrupted (no zones, no fight)
+                    playClip(c, lin, reactionWindow);
+                }
+            }
+            nextNode = z.next;
         } else {
             reactionWindow += 4;
             int32_t def = (b.primaryNext >= 0) ? b.primaryNext
