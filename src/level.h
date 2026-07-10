@@ -16,7 +16,7 @@
 #include <vector>
 
 class Level {
-public:
+  public:
     struct Entry {
         uint16_t op;
         uint16_t param;
@@ -30,9 +30,7 @@ public:
 
     // .POS: segment index -> byte offset into LEVELn.DAT (0xffffffff = none/sentinel).
     int posCount() const { return (int)pos_.size(); }
-    uint32_t segOffset(int idx) const {
-        return (idx >= 0 && idx < (int)pos_.size()) ? pos_[idx] : 0xffffffffu;
-    }
+    uint32_t segOffset(int idx) const { return (idx >= 0 && idx < (int)pos_.size()) ? pos_[idx] : 0xffffffffu; }
 
     // .B32 raw size / entry access at a byte offset.
     size_t size() const { return b32_.size(); }
@@ -53,7 +51,7 @@ public:
     // Human-readable graph dump (cross-checks the parser against the Python crack).
     void dump(int maxFightNodes = 24) const;
 
-private:
+  private:
     std::vector<uint8_t> b32_;
     std::vector<uint32_t> pos_;
 };

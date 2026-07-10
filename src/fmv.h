@@ -16,9 +16,9 @@
 #include <vector>
 
 class Fmv {
-public:
-    static constexpr int FB_STRIDE = 320;   // framebuffer pitch in pixels
-    static constexpr int WIDTH = 318;        // active image
+  public:
+    static constexpr int FB_STRIDE = 320;  // framebuffer pitch in pixels
+    static constexpr int WIDTH = 318;      // active image
     static constexpr int HEIGHT = 198;
 
     ~Fmv() { close(); }
@@ -39,7 +39,11 @@ public:
     void toRGBA(uint8_t* out) const;
 
     // Move out PCM (8-bit unsigned mono) decoded since the last call.
-    std::vector<uint8_t> takeAudio() { auto a = std::move(audio_); audio_.clear(); return a; }
+    std::vector<uint8_t> takeAudio() {
+        auto a = std::move(audio_);
+        audio_.clear();
+        return a;
+    }
 
     int fps() const { return fps_; }
     bool eof() const { return eof_; }
@@ -70,13 +74,13 @@ public:
     };
     const Target& target() const { return target_; }
 
-private:
+  private:
     bool readHeaderHere();  // read+validate a 20-byte segment header at the current file position
-    bool readBlock();  // read+process one block; returns true if it produced a video frame
+    bool readBlock();       // read+process one block; returns true if it produced a video frame
     void feedAudio(const uint8_t* p, uint32_t n);  // VOC-block parser over the 0x200 byte stream
     void decodeIntra(const uint8_t* pl, uint32_t sz);
-    void decodeDelta(const uint8_t* pl, uint32_t sz, int tw, int th,
-                     int cols, int rows, uint32_t ctrlOff, uint32_t idxOff);
+    void decodeDelta(const uint8_t* pl, uint32_t sz, int tw, int th, int cols, int rows, uint32_t ctrlOff,
+                     uint32_t idxOff);
 
     FILE* f_ = nullptr;
     uint8_t fb_[FB_STRIDE * 200] = {};
@@ -89,11 +93,11 @@ private:
     bool eof_ = false;
     int fps_ = 15;
     int totalFrames_ = 0;
-    int sampleRate_ = 22222;      // updated from each VOC block's TC
-    uint32_t vocHdrNeed_ = 6;     // header bytes still to accumulate (may split across records)
-    uint32_t vocDataLeft_ = 0;    // sample bytes left in the current VOC block
-    bool vocStop_ = false;        // hit a VOC terminator / non-01 block
+    int sampleRate_ = 22222;    // updated from each VOC block's TC
+    uint32_t vocHdrNeed_ = 6;   // header bytes still to accumulate (may split across records)
+    uint32_t vocDataLeft_ = 0;  // sample bytes left in the current VOC block
+    bool vocStop_ = false;      // hit a VOC terminator / non-01 block
     std::vector<uint8_t> vocHdrBuf_;
-    int marker0401_ = -1;   // 0x0401 value on the frame nextFrame() just produced (-1 = none)
-    Target target_;         // 0x0400 shootable target on the frame nextFrame() just produced
+    int marker0401_ = -1;  // 0x0401 value on the frame nextFrame() just produced (-1 = none)
+    Target target_;        // 0x0400 shootable target on the frame nextFrame() just produced
 };

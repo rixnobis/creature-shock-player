@@ -13,14 +13,13 @@ bool PlayerShell::init(int initialAudioRate) {
     }
     const int scale = 3;
     float main_scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
-    if (!SDL_CreateWindowAndRenderer("Creature Shock", Fmv::WIDTH * scale, Fmv::HEIGHT * scale,
-                                     SDL_WINDOW_RESIZABLE, &win, &ren)) {
+    if (!SDL_CreateWindowAndRenderer("Creature Shock", Fmv::WIDTH * scale, Fmv::HEIGHT * scale, SDL_WINDOW_RESIZABLE,
+                                     &win, &ren)) {
         SDL_Log("CreateWindowAndRenderer: %s", SDL_GetError());
         return false;
     }
     SDL_SetRenderLogicalPresentation(ren, Fmv::WIDTH, Fmv::HEIGHT, SDL_LOGICAL_PRESENTATION_LETTERBOX);
-    tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
-                            Fmv::WIDTH, Fmv::HEIGHT);
+    tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, Fmv::WIDTH, Fmv::HEIGHT);
     SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
 
     SDL_AudioSpec spec = {};
@@ -33,9 +32,10 @@ bool PlayerShell::init(int initialAudioRate) {
     // Setup Dear ImGui context.
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
-    ImGuiIO& io = ImGui::GetIO(); (void)io;
+    ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
 
     ImGui::StyleColorsDark();
 
@@ -63,43 +63,52 @@ PlayerShell::~PlayerShell() {
 }
 
 bool App::init(int initialAudioRate) {
-    running_ = shell_.init(initialAudioRate);
-    return running_;
+    m_running = m_shell.init(initialAudioRate);
+    return m_running;
 }
 
 void App::quit() {
-    input_.quit = true;
-    running_ = false;
+    m_input.quit = true;
+    m_running = false;
 }
 
 void App::beginFrame() {
-    input_ = AppInput{};
+    m_input = AppInput{};
 
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         ImGui_ImplSDL3_ProcessEvent(&e);
         if (e.type == SDL_EVENT_QUIT) {
-            input_.quit = true;
+            m_input.quit = true;
         } else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) {
-            input_.quit = true;
+            m_input.quit = true;
         } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) {
-            input_.fired = true;
+            m_input.fired = true;
         } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_MIDDLE) {
-            input_.bomb = true;
+            m_input.bomb = true;
         }
     }
 
-    float mx = input_.x, my = input_.y;
-    Uint32 btn = SDL_GetMouseState(&mx, &my);
-    if (shell_.ren) {
-        SDL_RenderCoordinatesFromWindow(shell_.ren, mx, my, &input_.x, &input_.y);
-    } else {
-        input_.x = mx;
-        input_.y = my;
-    }
-    input_.shieldHeld = (btn & SDL_BUTTON_MASK(SDL_BUTTON_RIGHT)) != 0;
+    // Start the Dear ImGui frame
+    ImGui_ImplSDLRenderer3_NewFrame();
+    ImGui_ImplSDL3_NewFrame();
+    ImGui::NewFrame();
 
-    if (input_.quit) running_ = false;
+    if (m_show_demo_window) {
+        ImGui::ShowDemoWindow(&m_show_demo_window);
+    }
+
+    float mx = m_input.x, my = m_input.y;
+    Uint32 btn = SDL_GetMouseState(&mx, &my);
+    if (m_shell.ren) {
+        SDL_RenderCoordinatesFromWindow(m_shell.ren, mx, my, &m_input.x, &m_input.y);
+    } else {
+        m_input.x = mx;
+        m_input.y = my;
+    }
+    m_input.shieldHeld = (btn & SDL_BUTTON_MASK(SDL_BUTTON_RIGHT)) != 0;
+
+    if (m_input.quit) m_running = false;
 }
 
 void pushFmvAudio(SDL_AudioStream* audio, Fmv& fmv) {
@@ -123,7 +132,14 @@ void tintDamage(uint8_t* rgba) {
     }
 }
 
-void uploadFrame(SDL_Renderer* ren, SDL_Texture* tex, const uint8_t* rgba) {
+void App::uploadFrame(SDL_Renderer* ren, SDL_Texture* tex, const uint8_t* rgba) {
+    ImGuiIO& io = ImGui::GetIO();
+    ImGui::Render();
+    SDL_SetRenderScale(ren, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
+    // SDL_SetRenderDrawColorFloat(ren, m_background_color.x, m_background_color.y, m_background_color.z,
+    // m_background_color.w);
+    ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), ren);
+
     SDL_UpdateTexture(tex, nullptr, rgba, Fmv::WIDTH * 4);
     SDL_RenderClear(ren);
     SDL_RenderTexture(ren, tex, nullptr, nullptr);
@@ -132,8 +148,11 @@ void uploadFrame(SDL_Renderer* ren, SDL_Texture* tex, const uint8_t* rgba) {
 void paceFrame(Uint64& next, double frame_ms) {
     next += (Uint64)(frame_ms + 0.5);
     Uint64 now = SDL_GetTicks();
-    if (now < next) SDL_Delay((Uint32)(next - now));
-    else next = now;
+    if (now < next) {
+        SDL_Delay((Uint32)(next - now));
+    } else {
+        next = now;
+    }
 }
 
 int playStandalone(Fmv& fmv) {
@@ -157,7 +176,7 @@ int playStandalone(Fmv& fmv) {
             tintDamage(rgba.data());
             SDL_Log("  >> 0x0401 marker=%d on frame %lu", fmv.marker0401(), frames);
         }
-        uploadFrame(sh.ren, sh.tex, rgba.data());
+        app.uploadFrame(sh.ren, sh.tex, rgba.data());
         SDL_RenderPresent(sh.ren);
 
         paceFrame(next, frame_ms);

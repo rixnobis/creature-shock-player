@@ -12,7 +12,7 @@ struct Palette {
 };
 
 class Sprite {
-public:
+  public:
     bool load(const std::string& path);
     int w() const { return w_; }
     int h() const { return h_; }
@@ -26,10 +26,14 @@ public:
 
     // Adopt a decoded pixel buffer (used by the .ANL loader).
     void adopt(int w, int h, int ax, int ay, std::vector<uint8_t> px) {
-        w_ = w; h_ = h; ax_ = ax; ay_ = ay; px_ = std::move(px);
+        w_ = w;
+        h_ = h;
+        ax_ = ax;
+        ay_ = ay;
+        px_ = std::move(px);
     }
 
-private:
+  private:
     int w_ = 0, h_ = 0, ax_ = 0, ay_ = 0;
     std::vector<uint8_t> px_;
 };

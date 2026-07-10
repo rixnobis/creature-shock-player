@@ -1,4 +1,5 @@
 #include "fmv.h"
+
 #include <cstring>
 
 static inline uint16_t rd16(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
@@ -7,7 +8,10 @@ bool Fmv::open(const std::string& path) {
     close();
     f_ = std::fopen(path.c_str(), "rb");
     if (!f_) return false;
-    if (!readHeaderHere()) { close(); return false; }   // segment 0 starts at offset 0
+    if (!readHeaderHere()) {
+        close();
+        return false;
+    }  // segment 0 starts at offset 0
     return true;
 }
 
@@ -23,15 +27,16 @@ bool Fmv::seekSegment(uint32_t offset) {
 bool Fmv::readHeaderHere() {
     uint8_t hdr[20];
     if (std::fread(hdr, 1, 20, f_) != 20) return false;
-    if (rd16(hdr) != 0x5777) return false;   // magic "wW"
-    fps_ = rd16(hdr + 10); if (fps_ <= 0) fps_ = 15;
-    totalFrames_ = rd16(hdr + 12);    // block/frame count (the game's be484)
-    blockSize_ = rd16(hdr + 18);      // total size of block 0 incl. its 4-byte trailer
-    hasNext_ = rd16(hdr + 16) != 0;   // header's copy of block[0].has_next
+    if (rd16(hdr) != 0x5777) return false;  // magic "wW"
+    fps_ = rd16(hdr + 10);
+    if (fps_ <= 0) fps_ = 15;
+    totalFrames_ = rd16(hdr + 12);   // block/frame count (the game's be484)
+    blockSize_ = rd16(hdr + 18);     // total size of block 0 incl. its 4-byte trailer
+    hasNext_ = rd16(hdr + 16) != 0;  // header's copy of block[0].has_next
     std::memset(fb_, 0, sizeof fb_);
     std::memset(pal_, 0, sizeof pal_);
     audio_.clear();
-    vocHdrNeed_ = 6;                  // the audio stream opens with a VOC block header
+    vocHdrNeed_ = 6;  // the audio stream opens with a VOC block header
     vocDataLeft_ = 0;
     vocStop_ = false;
     vocHdrBuf_.clear();
@@ -41,7 +46,10 @@ bool Fmv::readHeaderHere() {
 }
 
 void Fmv::close() {
-    if (f_) { std::fclose(f_); f_ = nullptr; }
+    if (f_) {
+        std::fclose(f_);
+        f_ = nullptr;
+    }
     started_ = false;
     eof_ = true;
     audio_.clear();
@@ -50,10 +58,10 @@ void Fmv::close() {
 
 bool Fmv::nextFrame() {
     if (!started_ || eof_) return false;
-    marker0401_ = -1;   // reset per presented frame; accumulates across any blocks consumed for it
+    marker0401_ = -1;  // reset per presented frame; accumulates across any blocks consumed for it
     target_.valid = false;
     while (!eof_) {
-        if (readBlock()) return true;   // this block presented a video frame
+        if (readBlock()) return true;  // this block presented a video frame
     }
     return false;
 }
@@ -70,12 +78,16 @@ void Fmv::feedAudio(const uint8_t* p, uint32_t n) {
         if (vocDataLeft_ > 0) {
             uint32_t take = vocDataLeft_ < n ? vocDataLeft_ : n;
             audio_.insert(audio_.end(), p, p + take);
-            p += take; n -= take; vocDataLeft_ -= take;
-            if (vocDataLeft_ == 0) vocHdrNeed_ = 6;   // next block header follows
+            p += take;
+            n -= take;
+            vocDataLeft_ -= take;
+            if (vocDataLeft_ == 0) vocHdrNeed_ = 6;  // next block header follows
         } else {
             uint32_t take = vocHdrNeed_ < n ? vocHdrNeed_ : n;
             vocHdrBuf_.insert(vocHdrBuf_.end(), p, p + take);
-            p += take; n -= take; vocHdrNeed_ -= take;
+            p += take;
+            n -= take;
+            vocHdrNeed_ -= take;
             if (vocHdrNeed_ == 0) {
                 if (vocHdrBuf_[0] == 0x01) {
                     uint32_t len = vocHdrBuf_[1] | (vocHdrBuf_[2] << 8) | (vocHdrBuf_[3] << 16);
@@ -85,7 +97,7 @@ void Fmv::feedAudio(const uint8_t* p, uint32_t n) {
                         std::fprintf(stderr, "fmv: VOC codec %u unsupported (passthrough)\n", vocHdrBuf_[5]);
                     vocDataLeft_ = len >= 2 ? len - 2 : 0;
                 } else {
-                    vocStop_ = true;   // terminator (00) or unknown block: audio done
+                    vocStop_ = true;  // terminator (00) or unknown block: audio done
                 }
                 vocHdrBuf_.clear();
             }
@@ -97,19 +109,25 @@ void Fmv::feedAudio(const uint8_t* p, uint32_t n) {
 // return whether a video frame was decoded. Sets eof_ once the last block's
 // trailer says has_next == 0.
 bool Fmv::readBlock() {
-    if (blockSize_ < 4) { eof_ = true; return false; }
+    if (blockSize_ < 4) {
+        eof_ = true;
+        return false;
+    }
     block_.resize(blockSize_);
-    if (std::fread(block_.data(), 1, blockSize_, f_) != blockSize_) { eof_ = true; return false; }
+    if (std::fread(block_.data(), 1, blockSize_, f_) != blockSize_) {
+        eof_ = true;
+        return false;
+    }
 
     const uint8_t* buf = block_.data();
-    uint32_t region = blockSize_ - 4;   // record bytes before the trailer
+    uint32_t region = blockSize_ - 4;  // record bytes before the trailer
     uint32_t off = 0;
     bool gotVideo = false;
 
     while (off + 4 <= region) {
         uint16_t tag = rd16(buf + off);
         uint16_t sz = rd16(buf + off + 2);
-        if (sz < 4 || off + sz > region) break;   // malformed; stop this block
+        if (sz < 4 || off + sz > region) break;  // malformed; stop this block
         const uint8_t* pl = buf + off + 4;
         uint32_t plsz = (uint32_t)sz - 4;
 
@@ -125,13 +143,29 @@ bool Fmv::readBlock() {
                 }
                 break;
             }
-            case 0x0100: decodeIntra(pl, plsz); gotVideo = true; break;
-            case 0x0101: decodeDelta(pl, plsz, 3, 3, 106, 66, 256 * 9, 0x327 * 4); gotVideo = true; break;
-            case 0x0102: decodeDelta(pl, plsz, 2, 2, 159, 99, 256 * 4, 0x2ef * 4); gotVideo = true; break;
-            case 0x0103: decodeDelta(pl, plsz, 2, 3, 159, 66, 256 * 6, 0x2ca * 4); gotVideo = true; break;
-            case 0x0200: feedAudio(pl, plsz); break;   // VOC Sound-Data block stream
-            case 0x0401: marker0401_ = (plsz >= 2) ? (int)rd16(pl) : 0; break;  // fight event (damage?) - diagnostic
-            case 0x0400: {   // per-frame shootable target: [0,x,y,w,h] + 1bpp mask (w/8 bytes/row, h rows)
+            case 0x0100:
+                decodeIntra(pl, plsz);
+                gotVideo = true;
+                break;
+            case 0x0101:
+                decodeDelta(pl, plsz, 3, 3, 106, 66, 256 * 9, 0x327 * 4);
+                gotVideo = true;
+                break;
+            case 0x0102:
+                decodeDelta(pl, plsz, 2, 2, 159, 99, 256 * 4, 0x2ef * 4);
+                gotVideo = true;
+                break;
+            case 0x0103:
+                decodeDelta(pl, plsz, 2, 3, 159, 66, 256 * 6, 0x2ca * 4);
+                gotVideo = true;
+                break;
+            case 0x0200:
+                feedAudio(pl, plsz);
+                break;  // VOC Sound-Data block stream
+            case 0x0401:
+                marker0401_ = (plsz >= 2) ? (int)rd16(pl) : 0;
+                break;      // fight event (damage?) - diagnostic
+            case 0x0400: {  // per-frame shootable target: [0,x,y,w,h] + 1bpp mask (w/8 bytes/row, h rows)
                 if (plsz >= 10) {
                     target_.x = (int)rd16(pl + 2);
                     target_.y = (int)rd16(pl + 4);
@@ -145,7 +179,8 @@ bool Fmv::readBlock() {
                 }
                 break;
             }
-            default: break;   // other records ignored for playback
+            default:
+                break;  // other records ignored for playback
         }
         off += sz;
     }
@@ -153,8 +188,10 @@ bool Fmv::readBlock() {
     // trailer: [u16 has_next][u16 next_block_size]
     hasNext_ = rd16(buf + region) != 0;
     uint16_t nextSize = rd16(buf + region + 2);
-    if (!hasNext_) eof_ = true;
-    else blockSize_ = nextSize;
+    if (!hasNext_)
+        eof_ = true;
+    else
+        blockSize_ = nextSize;
     return gotVideo;
 }
 
@@ -180,8 +217,8 @@ void Fmv::decodeIntra(const uint8_t* pl, uint32_t plsz) {
 // bit set = emit new tile from the index stream; clear = keep previous frame's tile.
 // CRITICAL: the control byte counter resets at every row start (per-row alignment);
 // consuming bits continuously across rows produces a progressive horizontal shear.
-void Fmv::decodeDelta(const uint8_t* pl, uint32_t plsz, int tw, int th,
-                      int cols, int rows, uint32_t ctrlOff, uint32_t idxOff) {
+void Fmv::decodeDelta(const uint8_t* pl, uint32_t plsz, int tw, int th, int cols, int rows, uint32_t ctrlOff,
+                      uint32_t idxOff) {
     int entry = tw * th;
     const uint8_t* cb = pl;
     const uint8_t* ctrl = pl + ctrlOff;
@@ -189,7 +226,7 @@ void Fmv::decodeDelta(const uint8_t* pl, uint32_t plsz, int tw, int th,
     const uint8_t* end = pl + plsz;
     uint8_t acc = 0;
     for (int r = 0; r < rows; r++) {
-        int nbits = 0;   // reset per row: discard leftover bits of the last ctrl byte
+        int nbits = 0;  // reset per row: discard leftover bits of the last ctrl byte
         for (int c = 0; c < cols; c++) {
             if (nbits == 0) {
                 if (ctrl >= pl + idxOff) return;

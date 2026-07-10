@@ -16,3 +16,6 @@ compile_commands.json
 *.log
 x64/
 .vs/
+
+# imgui
+imgui.ini

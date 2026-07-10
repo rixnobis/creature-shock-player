@@ -1,4 +1,5 @@
 #include "sprite.h"
+
 #include <cstdio>
 
 static bool slurp(const std::string& path, std::vector<uint8_t>& out) {
@@ -7,7 +8,10 @@ static bool slurp(const std::string& path, std::vector<uint8_t>& out) {
     std::fseek(f, 0, SEEK_END);
     long n = std::ftell(f);
     std::fseek(f, 0, SEEK_SET);
-    if (n < 0) { std::fclose(f); return false; }
+    if (n < 0) {
+        std::fclose(f);
+        return false;
+    }
     out.resize((size_t)n);
     size_t got = std::fread(out.data(), 1, (size_t)n, f);
     std::fclose(f);
@@ -18,7 +22,7 @@ bool Palette::load(const std::string& path) {
     std::vector<uint8_t> d;
     if (!slurp(path, d) || d.size() < 768) return false;
     for (int i = 0; i < 256; i++) {
-        rgb[i][0] = (uint8_t)(d[i * 3 + 0] << 2);   // 6-bit VGA -> 8-bit
+        rgb[i][0] = (uint8_t)(d[i * 3 + 0] << 2);  // 6-bit VGA -> 8-bit
         rgb[i][1] = (uint8_t)(d[i * 3 + 1] << 2);
         rgb[i][2] = (uint8_t)(d[i * 3 + 2] << 2);
     }
@@ -58,10 +62,11 @@ bool loadAnl(const std::string& path, std::vector<Sprite>& out, int count) {
         size_t n = 0, need = (size_t)w * h;
         while (n < need && off < d.size()) {
             uint8_t b = d[off++];
-            if (b != 0) { px[n++] = b; }
-            else {
+            if (b != 0) {
+                px[n++] = b;
+            } else {
                 if (off >= d.size()) return false;
-                n += d[off++];   // run of transparent pixels
+                n += d[off++];  // run of transparent pixels
                 if (n > need) return false;
             }
         }
@@ -74,13 +79,13 @@ bool loadAnl(const std::string& path, std::vector<Sprite>& out, int count) {
 }
 
 void Sprite::blit(uint8_t* dst, int dstW, int dstH, int x, int y, const Palette& pal) const {
-    int ox = x - ax_, oy = y - ay_;   // anchor placement
+    int ox = x - ax_, oy = y - ay_;  // anchor placement
     for (int sy = 0; sy < h_; sy++) {
         int dy = oy + sy;
         if (dy < 0 || dy >= dstH) continue;
         for (int sx = 0; sx < w_; sx++) {
             uint8_t idx = px_[sy * w_ + sx];
-            if (idx == 0) continue;   // transparent
+            if (idx == 0) continue;  // transparent
             int dx = ox + sx;
             if (dx < 0 || dx >= dstW) continue;
             uint8_t* o = dst + (dy * dstW + dx) * 4;
