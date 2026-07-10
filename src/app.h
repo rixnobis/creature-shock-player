@@ -66,7 +66,7 @@ class App {
     ImVec4 m_background_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
     bool m_running = true;
     std::function<void()> m_menu_hook;    // launcher/mode menus appended to the bar
-    bool m_show_demo_window = true;
+    bool m_show_demo_window = false;
     bool m_show_debug = false;            // toggled from the System menu (game internals panel)
     bool m_game_windowed = false;         // toggled from the System menu
     ImVec2 m_game_img_pos = ImVec2(0, 0);   // screen rect of the game image when windowed,
