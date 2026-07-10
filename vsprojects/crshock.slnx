@@ -4,6 +4,7 @@
     <Platform Name="x86" />
   </Configurations>
   <Project Path="crshock/crshock.vcxproj" Id="527d76bf-7c21-41c5-9c4f-aaacc9dda0db" />
+  <Project Path="imgui/imgui.vcxproj" Id="f0a1fab5-0b53-48f8-b57e-aade49a32561" />
   <Project Path="SDL/SDL.vcxproj" Id="13621b3d-871a-46a0-935f-d92a585ae034">
     <BuildType Solution="Debug|x64" Project="Release" />
     <Platform Project="x64" />
