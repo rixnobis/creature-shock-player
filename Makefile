@@ -3,10 +3,19 @@ BUILD ?= Release
 
 PACKAGES := sdl3
 
+IMGUI_DIR := third_party/imgui
+
 SRCS := $(wildcard src/*.cpp)
+SRCS += $(IMGUI_DIR)/imgui.cpp
+SRCS += $(IMGUI_DIR)/imgui_draw.cpp
+SRCS += $(IMGUI_DIR)/imgui_tables.cpp
+SRCS += $(IMGUI_DIR)/imgui_widgets.cpp
+SRCS += $(IMGUI_DIR)/backends/imgui_impl_sdl3.cpp
+SRCS += $(IMGUI_DIR)/backends/imgui_impl_sdlrenderer3.cpp
 
 CXXFLAGS += -std=c++2b
 CPPFLAGS += -g
+CPPFLAGS += -I$(IMGUI_DIR) -I$(IMGUI_DIR)/backends
 CPPFLAGS += -Wall -Wextra
 CPPFLAGS_Release += -O3
 CPPFLAGS_Debug += -O0

@@ -289,6 +289,7 @@ void drawHud(uint8_t* rgba, const Assets& a, GameState& g, int frame, int total)
 }
 
 struct Ctx {
+    App* app = nullptr;
     SDL_Renderer* ren = nullptr;
     SDL_Texture* tex = nullptr;
     SDL_AudioStream* audio = nullptr;
@@ -327,11 +328,7 @@ void present(Ctx& c, std::vector<uint8_t>& rgba, uint32_t mask, int frame, int t
              int blastFrame, int blastX, int blastY, bool overTarget) {
     GameState& g = *c.g;
     c.fmv->toRGBA(rgba.data());
-    if (dmgFrame)
-        for (int i = 0; i < Fmv::WIDTH * Fmv::HEIGHT; i++) {
-            uint8_t* o = rgba.data() + i * 4;
-            o[0] = (uint8_t)(128 + o[0] / 2); o[1] /= 4; o[2] /= 4;
-        }
+    if (dmgFrame) tintDamage(rgba.data());
     if (interactive) drawHud(rgba.data(), *c.assets, g, frame, total);
     if (c.debugOverlays) {
         if (mask)
@@ -376,40 +373,13 @@ void present(Ctx& c, std::vector<uint8_t>& rgba, uint32_t mask, int frame, int t
         c.assets->arrow[idx].blit(rgba.data(), Fmv::WIDTH, Fmv::HEIGHT, (int)lx, (int)ly,
                                   c.assets->pal);
     }
-    SDL_UpdateTexture(c.tex, nullptr, rgba.data(), Fmv::WIDTH * 4);
-    SDL_RenderClear(c.ren);
-    SDL_RenderTexture(c.ren, c.tex, nullptr, nullptr);
+    uploadFrame(c.ren, c.tex, rgba.data());
     if (!c.assets->haveArrow && !shield) {
         SDL_SetRenderDrawColor(c.ren, 0xff, 0xc0, 0x30, 0xff);
         SDL_RenderLine(c.ren, lx - 5, ly, lx + 5, ly);
         SDL_RenderLine(c.ren, lx, ly - 5, lx, ly + 5);
     }
     SDL_RenderPresent(c.ren);
-}
-
-struct Input { bool fired = false, bomb = false, shieldHeld = false, quit = false; float x = 160, y = 100; };
-
-Input pollInput(Ctx& c) {
-    Input in;
-    SDL_Event e;
-    while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_EVENT_QUIT) in.quit = true;
-        else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) in.quit = true;
-        else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) in.fired = true;
-        else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_MIDDLE) in.bomb = true;
-    }
-    float mx, my;
-    Uint32 btn = SDL_GetMouseState(&mx, &my);
-    SDL_RenderCoordinatesFromWindow(c.ren, mx, my, &in.x, &in.y);
-    in.shieldHeld = (btn & SDL_BUTTON_MASK(SDL_BUTTON_RIGHT)) != 0;
-    return in;
-}
-
-void pace(Uint64& next, double frame_ms) {
-    next += (Uint64)(frame_ms + 0.5);
-    Uint64 now = SDL_GetTicks();
-    if (now < next) SDL_Delay((Uint32)(next - now));
-    else next = now;
 }
 
 enum class ClipEnd { Eof, MonsterKilled, Skipped, Quit };
@@ -423,10 +393,10 @@ ClipEnd playClip(Ctx& c, uint32_t mask, bool interactive) {
     int frame = 0, total = c.fmv->totalFrames();
     int blastFrame = 0, blastX = 0, blastY = 0;
 
-    while (true) {
-        Input in = pollInput(c);
-        if (in.quit) return ClipEnd::Quit;
-        if (!c.fmv->nextFrame()) break;
+    ClipEnd result = ClipEnd::Eof;
+    c.app->loop([&](App& app) {
+        const AppInput& in = app.input();
+        if (!c.fmv->nextFrame()) { result = ClipEnd::Eof; return false; }
         frame++;
         pushFmvAudio(c.audio, *c.fmv);
 
@@ -450,7 +420,8 @@ ClipEnd playClip(Ctx& c, uint32_t mask, bool interactive) {
                 if (g.mThresh[idx] != 0xff && g.mHealth[idx] <= g.mThresh[idx]) {
                     g.monsterKilled = idx;
                     SDL_Log("  MONSTER KILLED by bomb -> cutting clip");
-                    return ClipEnd::MonsterKilled;
+                    result = ClipEnd::MonsterKilled;
+                    return false;
                 }
             }
         }
@@ -467,7 +438,7 @@ ClipEnd playClip(Ctx& c, uint32_t mask, bool interactive) {
         bool overTarget = targetHit(c.fmv->target(), (int)in.x, (int)in.y);
         if (in.fired && !shield) {
             if (!interactive) {
-                if (frame > 11) { SDL_Log("  cutscene skipped @frame %d", frame); return ClipEnd::Skipped; }
+                if (frame > 11) { SDL_Log("  cutscene skipped @frame %d", frame); result = ClipEnd::Skipped; return false; }
             } else if (g.aimActive && overTarget) {
                 if (g.ammo > 1) {
                     g.ammo -= 4; if (g.ammo < 0) g.ammo = 0;
@@ -481,7 +452,8 @@ ClipEnd playClip(Ctx& c, uint32_t mask, bool interactive) {
                     if (g.mThresh[idx] != 0xff && g.mHealth[idx] <= g.mThresh[idx]) {
                         g.monsterKilled = idx;
                         SDL_Log("  MONSTER KILLED (target %d) -> cutting clip", idx);
-                        return ClipEnd::MonsterKilled;
+                        result = ClipEnd::MonsterKilled;
+                        return false;
                     }
                 } else {
                     g.setHud(1);   // empty click -> gun/ammo attention
@@ -503,17 +475,20 @@ ClipEnd playClip(Ctx& c, uint32_t mask, bool interactive) {
         present(c, rgba, zonesShown ? mask : 0, frame, total, in.x, in.y, shield, dmgFrame,
                 interactive, blastFrame >= 2 && blastFrame <= 5 ? blastFrame - 1 : 0, blastX,
                 blastY, overTarget);
-        pace(next, frame_ms);
-    }
-    return ClipEnd::Eof;
+        paceFrame(next, frame_ms);
+        return true;
+    });
+    if (!c.app->running() && result == ClipEnd::Eof) return ClipEnd::Quit;
+    return result;
 }
 
 // Idle overlay frame for a WAIT beat. One call = one frame.
 bool idleFrame(Ctx& c, uint32_t mask, std::vector<uint8_t>& rgba, Uint64& next) {
     const double frame_ms = 1000.0 / c.fps;
     GameState& g = *c.g;
-    Input in = pollInput(c);
-    if (in.quit) return false;
+    c.app->beginFrame();
+    if (!c.app->running()) return false;
+    const AppInput& in = c.app->input();
     if (g.endgameArmed && g.endgameCountdown > 0) g.endgameCountdown--;
     if (in.fired && mask) {
         uint32_t z = Level::classifyZone((int)in.x, (int)in.y, mask);
@@ -522,7 +497,7 @@ bool idleFrame(Ctx& c, uint32_t mask, std::vector<uint8_t>& rgba, Uint64& next) 
     stepCursor(g, mask ? Level::classifyZone((int)in.x, (int)in.y, mask) : 0);
     present(c, rgba, mask, 0, 0, in.x, in.y, in.shieldHeld && g.ammo > 0, false, true, 0, 0, 0,
             targetHit(c.fmv->target(), (int)in.x, (int)in.y));
-    pace(next, frame_ms);
+    paceFrame(next, frame_ms);
     return true;
 }
 
@@ -806,8 +781,10 @@ bool playEnding(Ctx& c, Fmv& fmv, const std::string& base, int which) {
     return p("THEEND.AVS");
 }
 
-Ctx makeCtx(PlayerShell& sh, Assets& assets, GameState& g, Level* lvl = nullptr, Fmv* fmv = nullptr) {
+Ctx makeCtx(App& app, Assets& assets, GameState& g, Level* lvl = nullptr, Fmv* fmv = nullptr) {
     Ctx c;
+    PlayerShell& sh = app.shell();
+    c.app = &app;
     c.ren = sh.ren;
     c.tex = sh.tex;
     c.audio = sh.audio;
@@ -839,15 +816,15 @@ int runInteractive(const std::string& datPath, const std::string& b32Path,
     Assets assets;
     assets.load(dirOf(datPath));
 
-    PlayerShell sh;
-    if (!sh.init(fmv.sampleRate())) return 1;
+    App app;
+    if (!app.init(fmv.sampleRate())) return 1;
     std::srand(1);
 
     GameState g;
     int levelNum = 1;
     for (char ch : b32Path) if (ch >= '1' && ch <= '9') levelNum = ch - '0';
 
-    Ctx c = makeCtx(sh, assets, g, &lvl, &fmv);
+    Ctx c = makeCtx(app, assets, g, &lvl, &fmv);
     int outcome = runLevelOnce(c, g, lvl, fmv, levelNum, startNode);
     SDL_Log("walk ended: outcome=%d", outcome);
     return outcome == -1 ? 0 : outcome;
@@ -860,12 +837,12 @@ int runPlaythrough(const std::string& gameDir) {
     Assets assets;
     assets.load(gameDir);
 
-    PlayerShell sh;
-    if (!sh.init()) return 1;
+    App app;
+    if (!app.init()) return 1;
     std::srand(1);
 
     GameState g;
-    Ctx c = makeCtx(sh, assets, g);
+    Ctx c = makeCtx(app, assets, g);
 
     Fmv avs;
     g.resetLevel(1, 70);   // sane state for cutscene overlays
