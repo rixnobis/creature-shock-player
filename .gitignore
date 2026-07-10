@@ -1,5 +1,9 @@
 # build output
 /build/
+/bins/
+/deps/
+/objs/
+/player
 *.o
 *.obj
 
