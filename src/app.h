@@ -2,6 +2,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <functional>
+
 #include "fmv.h"
 #include "imgui.h"
 
@@ -38,6 +40,9 @@ class App {
 
     bool running() const { return m_running; }
     bool& showDebug() { return m_show_debug; }  // bound by the menu item and the window close box
+    // Extra menu(s) the current mode/launcher adds to the main menu bar (built inside beginFrame,
+    // alongside the always-present System menu). Cleared with a null hook.
+    void setMenuHook(std::function<void()> h) { m_menu_hook = std::move(h); }
     const AppInput& input() const { return m_input; }
     PlayerShell& shell() { return m_shell; }
     const PlayerShell& shell() const { return m_shell; }
@@ -60,6 +65,7 @@ class App {
     AppInput m_input;
     ImVec4 m_background_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
     bool m_running = true;
+    std::function<void()> m_menu_hook;    // launcher/mode menus appended to the bar
     bool m_show_demo_window = true;
     bool m_show_debug = false;            // toggled from the System menu (game internals panel)
     bool m_game_windowed = false;         // toggled from the System menu
@@ -70,4 +76,4 @@ class App {
 void pushFmvAudio(SDL_AudioStream* audio, Fmv& fmv);
 void tintDamage(uint8_t* rgba);
 void paceFrame(Uint64& next, double frame_ms);
-int playStandalone(Fmv& fmv);
+int playStandalone(App& app, Fmv& fmv);

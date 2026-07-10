@@ -2,14 +2,24 @@
 #include <cstdint>
 #include <string>
 
-// Interactive QTE walk: open LEVELn.DAT + the level graph, start at `startNode`
-// (byte offset into the .B32), and walk it - play each node's segment, run the
-// free-crosshair / LMB-fire / RMB-shield loop during playback, branch on a zone
-// hit vs. take the default-next otherwise. Returns 0 on clean exit.
-int runInteractive(const std::string& datPath, const std::string& b32Path, const std::string& posPath,
-                   uint32_t startNode);
+class App;
 
-// Full playthrough: intro cutscenes, levels 1..3 with story interstitials and
-// endings (fly-through stages skipped), start to finish. `gameDir` = the
-// CRSHOCK folder holding LEVELn.DAT/POS, BIN/, SPR/, PAL/, INTRO/, BRIEF/.
-int runPlaythrough(const std::string& gameDir);
+// The three per-level files, derived from the game-data dir + a level number
+// (1..3): <dir>/LEVELn.DAT, <dir>/BIN/_LEVn.B32, <dir>/LEVELn.POS. One helper so
+// the CLI and the Launch menu resolve paths the same way.
+struct LevelPaths {
+    std::string dat, b32, pos;
+};
+LevelPaths levelPaths(const std::string& gamedir, int level);
+
+// Immediate modes. Each borrows an already-initialised App (window + ImGui) so
+// the launcher and the command line share one window. Returns a process exit
+// code (0 = clean / completed, non-zero = load failure).
+int runPlaythrough(App& app, const std::string& gamedir);
+int runInteractive(App& app, const std::string& gamedir, int level, uint32_t startNode);
+int runSegment(App& app, const std::string& gamedir, int level, int segIdx);
+int playStandaloneFile(App& app, const std::string& gamedir, const std::string& relPath);
+
+// Menu-driven launcher (used when no action flag is given): shows a "Launch"
+// menu whose items dispatch the modes above, returning here when each finishes.
+int runShell(App& app, const std::string& gamedir);

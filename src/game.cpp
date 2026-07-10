@@ -47,11 +47,6 @@
 
 namespace {
 
-std::string dirOf(const std::string& p) {
-    size_t s = p.find_last_of("/\\");
-    return (s == std::string::npos) ? "." : p.substr(0, s);
-}
-
 bool fileExists(const std::string& p) {
     FILE* f = std::fopen(p.c_str(), "rb");
     if (f) {
@@ -976,33 +971,38 @@ int runLevelOnce(Ctx& c, GameState& g, Level& lvl, Fmv& fmv, int levelNum, uint3
 
 }  // namespace
 
-int runInteractive(const std::string& datPath, const std::string& b32Path, const std::string& posPath,
-                   uint32_t startNode) {
+LevelPaths levelPaths(const std::string& gamedir, int level) {
+    LevelPaths p;
+    char buf[256];
+    std::snprintf(buf, sizeof buf, "%s/LEVEL%d.DAT", gamedir.c_str(), level);
+    p.dat = buf;
+    std::snprintf(buf, sizeof buf, "%s/BIN/_LEV%d.B32", gamedir.c_str(), level);
+    p.b32 = buf;
+    std::snprintf(buf, sizeof buf, "%s/LEVEL%d.POS", gamedir.c_str(), level);
+    p.pos = buf;
+    return p;
+}
+
+int runInteractive(App& app, const std::string& gamedir, int level, uint32_t startNode) {
+    LevelPaths pp = levelPaths(gamedir, level);
     Level lvl;
-    if (!lvl.load(b32Path, posPath)) {
-        std::fprintf(stderr, "level load failed\n");
+    if (!lvl.load(pp.b32, pp.pos)) {
+        std::fprintf(stderr, "level %d load failed (%s / %s)\n", level, pp.b32.c_str(), pp.pos.c_str());
         return 1;
     }
     Fmv fmv;
-    if (!fmv.open(datPath)) {
-        std::fprintf(stderr, "cannot open .DAT %s\n", datPath.c_str());
+    if (!fmv.open(pp.dat)) {
+        std::fprintf(stderr, "cannot open .DAT %s\n", pp.dat.c_str());
         return 1;
     }
 
     Assets assets;
-    assets.load(dirOf(datPath));
-
-    App app;
-    if (!app.init(fmv.sampleRate())) return 1;
+    assets.load(gamedir);
     std::srand(1);
 
     GameState g;
-    int levelNum = 1;
-    for (char ch : b32Path)
-        if (ch >= '1' && ch <= '9') levelNum = ch - '0';
-
     Ctx c = makeCtx(app, assets, g, &lvl, &fmv);
-    int outcome = runLevelOnce(c, g, lvl, fmv, levelNum, startNode);
+    int outcome = runLevelOnce(c, g, lvl, fmv, level, startNode);
     SDL_Log("walk ended: outcome=%d", outcome);
     return outcome == -1 ? 0 : outcome;
 }
@@ -1010,12 +1010,9 @@ int runInteractive(const std::string& datPath, const std::string& b32Path, const
 // Full playthrough: intro cutscenes -> levels 1..3 with story interstitials,
 // endings on fail (then retry the level), fly-through stages skipped entirely.
 // Sequence numbers per game_main_sequence@0x109c6.
-int runPlaythrough(const std::string& gameDir) {
+int runPlaythrough(App& app, const std::string& gameDir) {
     Assets assets;
     assets.load(gameDir);
-
-    App app;
-    if (!app.init()) return 1;
     std::srand(1);
 
     GameState g;
@@ -1080,5 +1077,118 @@ int runPlaythrough(const std::string& gameDir) {
         }
     }
     SDL_Log("playthrough: GAME COMPLETE (credits roll TODO: CREDITS.ANL over LVL0_003.LBM)");
+    return 0;
+}
+
+// Seek a single segment (by .POS index) of a level's .DAT and play it standalone.
+int runSegment(App& app, const std::string& gamedir, int level, int segIdx) {
+    LevelPaths pp = levelPaths(gamedir, level);
+    FILE* pf = std::fopen(pp.pos.c_str(), "rb");
+    if (!pf) {
+        std::fprintf(stderr, "cannot open .POS %s\n", pp.pos.c_str());
+        return 1;
+    }
+    std::fseek(pf, (long)segIdx * 4, SEEK_SET);
+    uint8_t b[4];
+    uint32_t off = 0xffffffff;
+    if (std::fread(b, 1, 4, pf) == 4)
+        off = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+    std::fclose(pf);
+    if (off == 0xffffffff) {
+        std::fprintf(stderr, "segment %d has no offset (0xffffffff)\n", segIdx);
+        return 1;
+    }
+    Fmv fmv;
+    if (!fmv.open(pp.dat)) {
+        std::fprintf(stderr, "cannot open .DAT %s\n", pp.dat.c_str());
+        return 1;
+    }
+    if (!fmv.seekSegment(off)) {
+        std::fprintf(stderr, "seek to segment %d @0x%x failed (bad magic there?)\n", segIdx, off);
+        return 1;
+    }
+    SDL_Log("playing segment %d @0x%x of %s", segIdx, off, pp.dat.c_str());
+    return playStandalone(app, fmv);
+}
+
+// Play one FMV stream at <gamedir>/<relPath> (e.g. INTRO/3GL.AVS).
+int playStandaloneFile(App& app, const std::string& gamedir, const std::string& relPath) {
+    std::string path = gamedir + "/" + relPath;
+    Fmv fmv;
+    if (!fmv.open(path)) {
+        std::fprintf(stderr, "failed to open/parse %s (bad magic or missing file)\n", path.c_str());
+        return 1;
+    }
+    return playStandalone(app, fmv);
+}
+
+// Menu-driven launcher: adds a "Launch" menu to the bar, idles on a hint window,
+// and dispatches the modes above when a menu item is picked, returning here when
+// each mode finishes. Runs until the window is closed / Quit.
+int runShell(App& app, const std::string& gamedir) {
+    enum class Act { None, Playthrough, Play, Seg, Standalone };
+    Act pending = Act::None;
+    int level = 1;
+    char nodeBuf[16] = "0x310";
+    int segIdx = 0;
+    char avsBuf[128] = "INTRO/3GL.AVS";
+    bool inMode = false;
+
+    app.setMenuHook([&] {
+        // Disabled while a mode is running (its own loop drives frames then).
+        if (ImGui::BeginMenu("Launch", !inMode)) {
+            if (ImGui::MenuItem("Playthrough")) pending = Act::Playthrough;
+            ImGui::Separator();
+            ImGui::SetNextItemWidth(120);
+            ImGui::SliderInt("Level", &level, 1, 3);
+            ImGui::SetNextItemWidth(120);
+            ImGui::InputText("Start node", nodeBuf, sizeof nodeBuf);
+            if (ImGui::MenuItem("Play level")) pending = Act::Play;
+            ImGui::Separator();
+            ImGui::SetNextItemWidth(120);
+            ImGui::InputInt("Segment", &segIdx);
+            if (ImGui::MenuItem("Play segment")) pending = Act::Seg;
+            ImGui::Separator();
+            ImGui::SetNextItemWidth(200);
+            ImGui::InputText("FMV path", avsBuf, sizeof avsBuf);
+            if (ImGui::MenuItem("Play standalone")) pending = Act::Standalone;
+            ImGui::EndMenu();
+        }
+    });
+
+    while (app.running()) {
+        app.beginFrame();
+        ImGui::SetNextWindowPos(ImVec2(20, 40), ImGuiCond_FirstUseEver);
+        if (ImGui::Begin("Creature Shock")) {
+            ImGui::TextWrapped("Game data: %s", gamedir.c_str());
+            ImGui::TextDisabled("Pick a mode from the Launch menu.");
+        }
+        ImGui::End();
+        app.endFrame();
+
+        if (pending != Act::None) {
+            inMode = true;
+            if (segIdx < 0) segIdx = 0;
+            switch (pending) {
+                case Act::Playthrough:
+                    runPlaythrough(app, gamedir);
+                    break;
+                case Act::Play:
+                    runInteractive(app, gamedir, level, (uint32_t)std::strtoul(nodeBuf, nullptr, 0));
+                    break;
+                case Act::Seg:
+                    runSegment(app, gamedir, level, segIdx);
+                    break;
+                case Act::Standalone:
+                    playStandaloneFile(app, gamedir, avsBuf);
+                    break;
+                default:
+                    break;
+            }
+            inMode = false;
+            pending = Act::None;
+        }
+    }
+    app.setMenuHook(nullptr);
     return 0;
 }

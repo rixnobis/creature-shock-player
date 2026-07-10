@@ -109,6 +109,7 @@ void App::beginFrame() {
             if (ImGui::MenuItem("Quit")) m_input.quit = true;
             ImGui::EndMenu();
         }
+        if (m_menu_hook) m_menu_hook();  // launcher/mode menus (e.g. "Launch")
         ImGui::EndMainMenuBar();
     }
 
@@ -217,9 +218,7 @@ void paceFrame(Uint64& next, double frame_ms) {
     }
 }
 
-int playStandalone(Fmv& fmv) {
-    App app;
-    if (!app.init(fmv.sampleRate())) return 1;
+int playStandalone(App& app, Fmv& fmv) {
     PlayerShell& sh = app.shell();
 
     std::vector<uint8_t> rgba(Fmv::WIDTH * Fmv::HEIGHT * 4);
