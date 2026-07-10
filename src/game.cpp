@@ -1,4 +1,5 @@
 #include "game.h"
+#include "app.h"
 #include "fmv.h"
 #include "level.h"
 #include "sprite.h"
@@ -411,16 +412,6 @@ void pace(Uint64& next, double frame_ms) {
     else next = now;
 }
 
-void pushAudio(Ctx& c) {
-    auto pcm = c.fmv->takeAudio();
-    if (c.audio && !pcm.empty()) {
-        SDL_AudioSpec in = {};
-        in.format = SDL_AUDIO_U8; in.channels = 1; in.freq = c.fmv->sampleRate();
-        SDL_SetAudioStreamFormat(c.audio, &in, nullptr);   // retunes if the VOC TC changed
-        SDL_PutAudioStreamData(c.audio, pcm.data(), (int)pcm.size());
-    }
-}
-
 enum class ClipEnd { Eof, MonsterKilled, Skipped, Quit };
 
 // Play one segment with the full per-frame model (qte_frame_pre_cb + qte_frame_input).
@@ -437,7 +428,7 @@ ClipEnd playClip(Ctx& c, uint32_t mask, bool interactive) {
         if (in.quit) return ClipEnd::Quit;
         if (!c.fmv->nextFrame()) break;
         frame++;
-        pushAudio(c);
+        pushFmvAudio(c.audio, *c.fmv);
 
         if (g.endgameArmed && g.endgameCountdown > 0) g.endgameCountdown--;
 
@@ -815,39 +806,26 @@ bool playEnding(Ctx& c, Fmv& fmv, const std::string& base, int which) {
     return p("THEEND.AVS");
 }
 
-struct Shell {
-    SDL_Window* win = nullptr;
-    SDL_Renderer* ren = nullptr;
-    SDL_Texture* tex = nullptr;
-    SDL_AudioStream* audio = nullptr;
-    bool init() {
-        if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) { SDL_Log("SDL_Init: %s", SDL_GetError()); return false; }
-        const int scale = 3;
-        if (!SDL_CreateWindowAndRenderer("Creature Shock", Fmv::WIDTH * scale, Fmv::HEIGHT * scale,
-                                         SDL_WINDOW_RESIZABLE, &win, &ren)) {
-            SDL_Log("CreateWindowAndRenderer: %s", SDL_GetError());
-            return false;
-        }
-        SDL_SetRenderLogicalPresentation(ren, Fmv::WIDTH, Fmv::HEIGHT, SDL_LOGICAL_PRESENTATION_LETTERBOX);
-        tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
-                                Fmv::WIDTH, Fmv::HEIGHT);
-        SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
-        SDL_AudioSpec spec = {};
-        spec.format = SDL_AUDIO_U8;
-        spec.channels = 1;
-        spec.freq = 22222;
-        audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
-        if (audio) SDL_ResumeAudioStreamDevice(audio);
-        return true;
-    }
-    ~Shell() {
-        if (audio) SDL_DestroyAudioStream(audio);
-        if (tex) SDL_DestroyTexture(tex);
-        if (ren) SDL_DestroyRenderer(ren);
-        if (win) SDL_DestroyWindow(win);
-        SDL_Quit();
-    }
-};
+Ctx makeCtx(PlayerShell& sh, Assets& assets, GameState& g, Level* lvl = nullptr, Fmv* fmv = nullptr) {
+    Ctx c;
+    c.ren = sh.ren;
+    c.tex = sh.tex;
+    c.audio = sh.audio;
+    c.fmv = fmv;
+    c.assets = &assets;
+    c.lvl = lvl;
+    c.fps = fmv ? fmv->fps() : 15;
+    c.g = &g;
+    return c;
+}
+
+int runLevelOnce(Ctx& c, GameState& g, Level& lvl, Fmv& fmv, int levelNum, uint32_t startNode) {
+    g.resetLevel(levelNum, 70);
+    c.fmv = &fmv;
+    c.lvl = &lvl;
+    c.fps = fmv.fps();
+    return runLevelVm(c, lvl, fmv, startNode);
+}
 
 }  // namespace
 
@@ -861,19 +839,16 @@ int runInteractive(const std::string& datPath, const std::string& b32Path,
     Assets assets;
     assets.load(dirOf(datPath));
 
-    Shell sh;
-    if (!sh.init()) return 1;
+    PlayerShell sh;
+    if (!sh.init(fmv.sampleRate())) return 1;
     std::srand(1);
 
     GameState g;
     int levelNum = 1;
     for (char ch : b32Path) if (ch >= '1' && ch <= '9') levelNum = ch - '0';
-    g.resetLevel(levelNum, 70);   // NORMAL difficulty
 
-    Ctx c;
-    c.ren = sh.ren; c.tex = sh.tex; c.audio = sh.audio;
-    c.fmv = &fmv; c.assets = &assets; c.lvl = &lvl; c.fps = fmv.fps(); c.g = &g;
-    int outcome = runLevelVm(c, lvl, fmv, startNode);
+    Ctx c = makeCtx(sh, assets, g, &lvl, &fmv);
+    int outcome = runLevelOnce(c, g, lvl, fmv, levelNum, startNode);
     SDL_Log("walk ended: outcome=%d", outcome);
     return outcome == -1 ? 0 : outcome;
 }
@@ -885,14 +860,12 @@ int runPlaythrough(const std::string& gameDir) {
     Assets assets;
     assets.load(gameDir);
 
-    Shell sh;
+    PlayerShell sh;
     if (!sh.init()) return 1;
     std::srand(1);
 
     GameState g;
-    Ctx c;
-    c.ren = sh.ren; c.tex = sh.tex; c.audio = sh.audio;
-    c.assets = &assets; c.g = &g;
+    Ctx c = makeCtx(sh, assets, g);
 
     Fmv avs;
     g.resetLevel(1, 70);   // sane state for cutscene overlays
@@ -929,9 +902,7 @@ int runPlaythrough(const std::string& gameDir) {
 
             Fmv fmv;
             if (!fmv.open(dat)) { SDL_Log("playthrough: cannot open %s", dat); break; }
-            g.resetLevel(STAGE[s].level, 70);
-            c.fmv = &fmv; c.lvl = &lvl; c.fps = fmv.fps();
-            int outcome = runLevelVm(c, lvl, fmv, 0);
+            int outcome = runLevelOnce(c, g, lvl, fmv, STAGE[s].level, 0);
             fmv.close();
 
             if (outcome == 0) return 0;   // user quit

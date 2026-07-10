@@ -27,7 +27,7 @@ DEPS += $(addprefix deps/$(BUILD)/,$(patsubst %.cpp,%.dep,$(filter %.cpp,$(SRCS)
 
 CP ?= cp
 MKDIRP ?= mkdir -p
-RM ?= rm -rf
+RM := rm -rf
 
 all: dep $(TARGET)
 

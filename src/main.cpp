@@ -10,96 +10,13 @@
 //
 // Foundation for the QTE engine: milestone 1 = FMV playback; this adds .DAT
 // segment seek + the .B32/.POS sequencer spine (Level). Input/HUD layers next.
+#include "app.h"
 #include "fmv.h"
 #include "level.h"
 #include "game.h"
 #include "sprite.h"
-#include <SDL3/SDL.h>
 #include <cstdio>
 #include <cstring>
-#include <vector>
-
-// Run the SDL window loop presenting an already-primed Fmv until EOF or quit.
-static int playLoop(Fmv& fmv) {
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
-        SDL_Log("SDL_Init: %s", SDL_GetError());
-        return 1;
-    }
-    const int scale = 3;
-    SDL_Window* win = nullptr;
-    SDL_Renderer* ren = nullptr;
-    if (!SDL_CreateWindowAndRenderer("Creature Shock", Fmv::WIDTH * scale, Fmv::HEIGHT * scale,
-                                     SDL_WINDOW_RESIZABLE, &win, &ren)) {
-        SDL_Log("CreateWindowAndRenderer: %s", SDL_GetError());
-        return 1;
-    }
-    SDL_SetRenderLogicalPresentation(ren, Fmv::WIDTH, Fmv::HEIGHT, SDL_LOGICAL_PRESENTATION_LETTERBOX);
-    SDL_Texture* tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
-                                         Fmv::WIDTH, Fmv::HEIGHT);
-    SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
-
-    SDL_AudioSpec spec = {};
-    spec.format = SDL_AUDIO_U8;
-    spec.channels = 1;
-    spec.freq = fmv.sampleRate();   // from the VOC time constant (22222 Hz in practice)
-    SDL_AudioStream* audio =
-        SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
-    if (audio) SDL_ResumeAudioStreamDevice(audio);
-
-    std::vector<uint8_t> rgba(Fmv::WIDTH * Fmv::HEIGHT * 4);
-    const double frame_ms = 1000.0 / fmv.fps();
-    Uint64 next = SDL_GetTicks();
-    bool running = true;
-    unsigned long frames = 0;
-
-    while (running) {
-        SDL_Event e;
-        while (SDL_PollEvent(&e)) {
-            if (e.type == SDL_EVENT_QUIT) running = false;
-            else if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE) running = false;
-        }
-        if (!running) break;
-        if (!fmv.nextFrame()) break;
-        frames++;
-
-        auto pcm = fmv.takeAudio();
-        if (audio && !pcm.empty()) {
-            if (spec.freq != fmv.sampleRate()) {   // VOC TC changed: retune the stream input
-                spec.freq = fmv.sampleRate();
-                SDL_SetAudioStreamFormat(audio, &spec, nullptr);
-            }
-            SDL_PutAudioStreamData(audio, pcm.data(), (int)pcm.size());
-        }
-
-        fmv.toRGBA(rgba.data());
-        if (fmv.marker0401() >= 0) {   // frame carries a 0x0401 marker: red-wash it for correlation
-            for (int i = 0; i < Fmv::WIDTH * Fmv::HEIGHT; i++) {
-                uint8_t* o = rgba.data() + i * 4;
-                o[0] = (uint8_t)(128 + o[0] / 2);   // push red up
-                o[1] /= 4;                           // knock green/blue down
-                o[2] /= 4;
-            }
-            SDL_Log("  >> 0x0401 marker=%d on frame %lu", fmv.marker0401(), frames);
-        }
-        SDL_UpdateTexture(tex, nullptr, rgba.data(), Fmv::WIDTH * 4);
-        SDL_RenderClear(ren);
-        SDL_RenderTexture(ren, tex, nullptr, nullptr);
-        SDL_RenderPresent(ren);
-
-        next += (Uint64)(frame_ms + 0.5);
-        Uint64 now = SDL_GetTicks();
-        if (now < next) SDL_Delay((Uint32)(next - now));
-        else next = now;
-    }
-
-    SDL_Log("played %lu frames (%s)", frames, fmv.eof() ? "reached EOF" : "user quit");
-    if (audio) SDL_DestroyAudioStream(audio);
-    SDL_DestroyTexture(tex);
-    SDL_DestroyRenderer(ren);
-    SDL_DestroyWindow(win);
-    SDL_Quit();
-    return 0;
-}
 
 int main(int argc, char** argv) {
     if (argc >= 2 && std::strcmp(argv[1], "--zonetest") == 0) {
@@ -189,7 +106,7 @@ int main(int argc, char** argv) {
             return 1;
         }
         SDL_Log("playing segment %d @0x%x of %s", idx, off, argv[2]);
-        return playLoop(fmv);
+        return playStandalone(fmv);
     }
 
     if (argc < 2) {
@@ -212,5 +129,5 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "failed to open/parse %s (bad magic or missing file)\n", argv[1]);
         return 1;
     }
-    return playLoop(fmv);
+    return playStandalone(fmv);
 }
