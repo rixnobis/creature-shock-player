@@ -19,6 +19,7 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\..\src\app.h" />
     <ClInclude Include="..\..\src\fmv.h" />
     <ClInclude Include="..\..\src\game.h" />
     <ClInclude Include="..\..\src\level.h" />
@@ -26,6 +27,7 @@
     <ClInclude Include="..\..\third_party\SDL_build_config.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\src\app.cpp" />
     <ClCompile Include="..\..\src\fmv.cpp" />
     <ClCompile Include="..\..\src\game.cpp" />
     <ClCompile Include="..\..\src\level.cpp" />
