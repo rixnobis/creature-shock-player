@@ -100,13 +100,37 @@ void App::beginFrame() {
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
 
+    if (ImGui::BeginMainMenuBar()) {
+        if (ImGui::BeginMenu("System")) {
+            ImGui::MenuItem("Game in window", nullptr, &m_game_windowed);
+            ImGui::MenuItem("Debug window", nullptr, &m_show_debug);
+            ImGui::MenuItem("ImGui demo", nullptr, &m_show_demo_window);
+            ImGui::Separator();
+            if (ImGui::MenuItem("Quit")) m_input.quit = true;
+            ImGui::EndMenu();
+        }
+        ImGui::EndMainMenuBar();
+    }
+
     if (m_show_demo_window) {
         ImGui::ShowDemoWindow(&m_show_demo_window);
     }
 
+    // When ImGui owns the mouse (menu, demo, dragging the game window), don't
+    // let the click bleed through into game fire/bomb.
+    if (ImGui::GetIO().WantCaptureMouse) {
+        m_input.fired = false;
+        m_input.bomb = false;
+    }
+
     float mx = m_input.x, my = m_input.y;
     Uint32 btn = SDL_GetMouseState(&mx, &my);
-    if (m_shell.ren) {
+    if (m_game_windowed && m_game_img_size.x > 0.0f) {
+        // Windowed: map the window-pixel mouse through the ImGui image rect into
+        // the 160x100 game space so aiming/nav still line up with the picture.
+        m_input.x = (mx - m_game_img_pos.x) / m_game_img_size.x * Fmv::WIDTH;
+        m_input.y = (my - m_game_img_pos.y) / m_game_img_size.y * Fmv::HEIGHT;
+    } else if (m_shell.ren) {
         SDL_RenderCoordinatesFromWindow(m_shell.ren, mx, my, &m_input.x, &m_input.y);
     } else {
         m_input.x = mx;
@@ -139,10 +163,38 @@ void tintDamage(uint8_t* rgba) {
 }
 
 void App::uploadFrame(SDL_Renderer* ren, SDL_Texture* tex, const uint8_t* rgba) {
-    // Game pass: just blit the FMV frame into the letterbox space. The frame is
-    // already cleared by beginFrame(); ImGui + present happen in endFrame().
     SDL_UpdateTexture(tex, nullptr, rgba, Fmv::WIDTH * 4);
-    SDL_RenderTexture(ren, tex, nullptr, nullptr);
+
+    if (!m_game_windowed) {
+        // Fullscreen: blit into the letterbox space; ImGui overlays on top. The
+        // frame is already cleared by beginFrame(); present happens in endFrame().
+        SDL_RenderTexture(ren, tex, nullptr, nullptr);
+        m_game_img_size = ImVec2(0, 0);
+        return;
+    }
+
+    // Windowed: hand the same texture to an ImGui window, aspect-fit and centered.
+    // The backbuffer stays cleared behind the UI; the game lives inside ImGui now.
+    ImGui::SetNextWindowSize(ImVec2(Fmv::WIDTH * 3 + 16, Fmv::HEIGHT * 3 + 55), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Game")) {
+        ImVec2 avail = ImGui::GetContentRegionAvail();
+        const float aspect = (float)Fmv::WIDTH / (float)Fmv::HEIGHT;
+        float w = avail.x, h = w / aspect;
+        if (h > avail.y) {
+            h = avail.y;
+            w = h * aspect;
+        }
+        ImVec2 pos = ImGui::GetCursorScreenPos();
+        pos.x += (avail.x - w) * 0.5f;
+        pos.y += (avail.y - h) * 0.5f;
+        ImGui::SetCursorScreenPos(pos);
+        ImGui::Image((ImTextureID)(intptr_t)tex, ImVec2(w, h));
+        m_game_img_pos = pos;
+        m_game_img_size = ImVec2(w, h);
+    } else {
+        m_game_img_size = ImVec2(0, 0);  // collapsed: fall back to fullscreen mouse mapping
+    }
+    ImGui::End();
 }
 
 void App::endFrame() {

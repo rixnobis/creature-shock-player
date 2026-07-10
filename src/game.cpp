@@ -179,6 +179,9 @@ struct GameState {
     // Nav click queue + cursor.
     uint32_t queuedZone = 0;  // 0x100|bit, 0 = none
     int cursorFrame = 0;      // 7225a
+    // Debug telemetry (live VM position, surfaced in the Debug window).
+    int curNode = -1;  // node offset currently being scanned/played
+    int curClip = -1;  // clip/segment id currently playing (-1 = none)
     // HUD state (draw_hud).
     int hudMode = 0;                 // be4a8: 0 radar, 1 gun, 2 player, 3 countdown
     int hudTick = 0;                 // be4ac
@@ -214,6 +217,7 @@ struct GameState {
         outcome = 0;
         queuedZone = 0;
         cursorFrame = 0;
+        curNode = curClip = -1;
         hudMode = 0;
         hudTick = 0;
         facing = facingPrev = threat = threatPrev = turnDir = 0;
@@ -364,9 +368,78 @@ void stepCursor(GameState& g, uint32_t zoneUnderCursor) {
     g.cursorFrame = (back < fwd) ? ((g.cursorFrame - 1) & 0xf) : ((g.cursorFrame + 1) & 0xf);
 }
 
+// Live game internals, surfaced in an ImGui window toggled from the System menu.
+void drawDebugWindow(Ctx& c, int frame, int total) {
+    GameState& g = *c.g;
+    Fmv& fmv = *c.fmv;
+    if (!ImGui::Begin("Debug", &c.app->showDebug())) {
+        ImGui::End();
+        return;
+    }
+
+    if (ImGui::CollapsingHeader("FMV", ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::Text("frame  %d / %d", frame, total);
+        ImGui::Text("fps %d   rate %d Hz", fmv.fps(), fmv.sampleRate());
+        ImGui::Text("eof %s   0x0401 %d", fmv.eof() ? "yes" : "no", fmv.marker0401());
+        const Fmv::Target& t = fmv.target();
+        if (t.valid)
+            ImGui::Text("target @(%d,%d) %dx%d", t.x, t.y, t.w, t.h);
+        else
+            ImGui::TextDisabled("no 0x0400 target");
+    }
+    if (ImGui::CollapsingHeader("Player", ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::Text("health %d / %d", g.health, g.maxHealth);
+        ImGui::Text("ammo   %d / %d", g.ammo, g.ammoMax);
+        ImGui::Text("bombs  %d   window %d", g.bombs, g.bombWindow);
+    }
+    if (ImGui::CollapsingHeader("Combat", ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::Text("aim %s   pool %s   killed %d", g.aimActive ? "live" : "off",
+                    g.sharedPool ? "shared" : "split", g.monsterKilled);
+        if (ImGui::BeginTable("mon", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchSame)) {
+            ImGui::TableSetupColumn("#");
+            ImGui::TableSetupColumn("hp");
+            ImGui::TableSetupColumn("dmg");
+            ImGui::TableSetupColumn("thr");
+            ImGui::TableHeadersRow();
+            for (int i = 0; i < 4; i++) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::Text("%d", i);
+                ImGui::TableNextColumn();
+                ImGui::Text("%d", g.mHealth[i]);
+                ImGui::TableNextColumn();
+                ImGui::Text("%d", g.mDmg[i]);
+                ImGui::TableNextColumn();
+                if (g.mThresh[i] == 0xff)
+                    ImGui::TextDisabled("-");
+                else
+                    ImGui::Text("%d", g.mThresh[i]);
+            }
+            ImGui::EndTable();
+        }
+    }
+    if (ImGui::CollapsingHeader("Graph / VM", ImGuiTreeNodeFlags_DefaultOpen)) {
+        char nodeBuf[16];
+        if (g.curNode >= 0)
+            std::snprintf(nodeBuf, sizeof nodeBuf, "0x%04x", (unsigned)g.curNode);
+        else
+            std::snprintf(nodeBuf, sizeof nodeBuf, "-");
+        ImGui::Text("level %d   node %s   clip %d", g.levelNum, nodeBuf, g.curClip);
+        ImGui::Text("outcome %d   beatTimer %d   reactWin 0x%02x", g.outcome, g.beatTimer, g.reactionWindow);
+        ImGui::Text("queuedZone 0x%03x   cursor %d", g.queuedZone, g.cursorFrame);
+        ImGui::Text("facing %d   threat 0x%02x   turn %d", g.facing, g.threat, g.turnDir);
+        ImGui::Text("hud mode %d   tick %d", g.hudMode, g.hudTick);
+        if (g.endgameArmed) ImGui::Text("ENDGAME countdown %d", g.endgameCountdown);
+    }
+    ImGui::Separator();
+    ImGui::Checkbox("Zone / target overlays", &c.debugOverlays);
+    ImGui::End();
+}
+
 void present(Ctx& c, std::vector<uint8_t>& rgba, uint32_t mask, int frame, int total, float lx, float ly, bool shield,
              bool dmgFrame, bool interactive, int blastFrame, int blastX, int blastY, bool overTarget) {
     GameState& g = *c.g;
+    if (c.app->showDebug()) drawDebugWindow(c, frame, total);
     c.fmv->toRGBA(rgba.data());
     if (dmgFrame) tintDamage(rgba.data());
     if (interactive) drawHud(rgba.data(), *c.assets, g, frame, total);
@@ -573,6 +646,7 @@ int runLevelVm(Ctx& c, const Level& lvl, Fmv& fmv, uint32_t startNode) {
     Uint64 idleNext = SDL_GetTicks();
 
     while (!quit && g.outcome == 0 && lvl.valid(cur) && guard++ < 20000) {
+        g.curNode = (int)cur;
         if (g.beatTimer > 0) g.beatTimer--;
 
         // ---- SCAN ----
@@ -788,6 +862,7 @@ int runLevelVm(Ctx& c, const Level& lvl, Fmv& fmv, uint32_t startNode) {
                 break;
         }
         if (playSeg == 0xffff || (playSeg >= 0 && lvl.segOffset(playSeg) == 0xffffffffu)) playSeg = -1;
+        g.curClip = playSeg;
 
         // ---- ambush substitution ----
         bool branched = false;

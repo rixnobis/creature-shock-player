@@ -37,6 +37,7 @@ class App {
     void quit();
 
     bool running() const { return m_running; }
+    bool& showDebug() { return m_show_debug; }  // bound by the menu item and the window close box
     const AppInput& input() const { return m_input; }
     PlayerShell& shell() { return m_shell; }
     const PlayerShell& shell() const { return m_shell; }
@@ -60,6 +61,10 @@ class App {
     ImVec4 m_background_color = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
     bool m_running = true;
     bool m_show_demo_window = true;
+    bool m_show_debug = false;            // toggled from the System menu (game internals panel)
+    bool m_game_windowed = false;         // toggled from the System menu
+    ImVec2 m_game_img_pos = ImVec2(0, 0);   // screen rect of the game image when windowed,
+    ImVec2 m_game_img_size = ImVec2(0, 0);  // used to remap the mouse into 160x100 game space
 };
 
 void pushFmvAudio(SDL_AudioStream* audio, Fmv& fmv);
