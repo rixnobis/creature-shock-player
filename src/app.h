@@ -33,6 +33,7 @@ class App {
     bool init(int initialAudioRate = 22222);
     void beginFrame();
     void uploadFrame(SDL_Renderer* ren, SDL_Texture* tex, const uint8_t* rgba);
+    void endFrame();
     void quit();
 
     bool running() const { return m_running; }
@@ -44,8 +45,12 @@ class App {
     void loop(Tick&& tick) {
         while (m_running) {
             beginFrame();
-            if (!m_running) break;
-            if (!tick(*this)) break;
+            // tick draws the game content into the (already-cleared) frame;
+            // endFrame overlays ImGui and presents. Both always run so the
+            // ImGui NewFrame/Render pair stays balanced even on the exit frame.
+            bool keepGoing = m_running && tick(*this);
+            endFrame();
+            if (!keepGoing) break;
         }
     }
 

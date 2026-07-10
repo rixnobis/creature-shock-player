@@ -421,7 +421,8 @@ void present(Ctx& c, std::vector<uint8_t>& rgba, uint32_t mask, int frame, int t
         SDL_RenderLine(c.ren, lx - 5, ly, lx + 5, ly);
         SDL_RenderLine(c.ren, lx, ly - 5, lx, ly + 5);
     }
-    SDL_RenderPresent(c.ren);
+    // No present here: App::loop's endFrame (or idleFrame's explicit endFrame)
+    // overlays ImGui and presents the composed frame.
 }
 
 enum class ClipEnd { Eof, MonsterKilled, Skipped, Quit };
@@ -553,6 +554,9 @@ bool idleFrame(Ctx& c, uint32_t mask, std::vector<uint8_t>& rgba, Uint64& next) 
     stepCursor(g, mask ? Level::classifyZone((int)in.x, (int)in.y, mask) : 0);
     present(c, rgba, mask, 0, 0, in.x, in.y, in.shieldHeld && g.ammo > 0, false, true, 0, 0, 0,
             targetHit(c.fmv->target(), (int)in.x, (int)in.y));
+    // idleFrame drives frames itself (manual beginFrame above, not App::loop),
+    // so it owns the matching endFrame that overlays ImGui and presents.
+    c.app->endFrame();
     paceFrame(next, frame_ms);
     return true;
 }

@@ -7,6 +7,7 @@ IMGUI_DIR := third_party/imgui
 
 SRCS := $(wildcard src/*.cpp)
 SRCS += $(IMGUI_DIR)/imgui.cpp
+SRCS += $(IMGUI_DIR)/imgui_demo.cpp
 SRCS += $(IMGUI_DIR)/imgui_draw.cpp
 SRCS += $(IMGUI_DIR)/imgui_tables.cpp
 SRCS += $(IMGUI_DIR)/imgui_widgets.cpp

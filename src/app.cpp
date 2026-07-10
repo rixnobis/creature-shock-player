@@ -75,6 +75,12 @@ void App::quit() {
 void App::beginFrame() {
     m_input = AppInput{};
 
+    // Open the game render pass: FMV letterbox space + a cleared backbuffer.
+    // Logical presentation has to be active before we map the mouse into it
+    // below, and endFrame() disables it for the UI pass, so re-assert it here.
+    SDL_SetRenderLogicalPresentation(m_shell.ren, Fmv::WIDTH, Fmv::HEIGHT, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    SDL_RenderClear(m_shell.ren);
+
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         ImGui_ImplSDL3_ProcessEvent(&e);
@@ -133,16 +139,20 @@ void tintDamage(uint8_t* rgba) {
 }
 
 void App::uploadFrame(SDL_Renderer* ren, SDL_Texture* tex, const uint8_t* rgba) {
-    ImGuiIO& io = ImGui::GetIO();
-    ImGui::Render();
-    SDL_SetRenderScale(ren, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
-    // SDL_SetRenderDrawColorFloat(ren, m_background_color.x, m_background_color.y, m_background_color.z,
-    // m_background_color.w);
-    ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), ren);
-
+    // Game pass: just blit the FMV frame into the letterbox space. The frame is
+    // already cleared by beginFrame(); ImGui + present happen in endFrame().
     SDL_UpdateTexture(tex, nullptr, rgba, Fmv::WIDTH * 4);
-    SDL_RenderClear(ren);
     SDL_RenderTexture(ren, tex, nullptr, nullptr);
+}
+
+void App::endFrame() {
+    // UI pass: ImGui renders in real window pixels, so drop the FMV letterbox
+    // transform first. The SDL_Renderer backend doesn't account for logical
+    // presentation, so leaving it on would scale the UI up and off-screen.
+    ImGui::Render();
+    SDL_SetRenderLogicalPresentation(m_shell.ren, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
+    ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), m_shell.ren);
+    SDL_RenderPresent(m_shell.ren);
 }
 
 void paceFrame(Uint64& next, double frame_ms) {
@@ -177,7 +187,6 @@ int playStandalone(Fmv& fmv) {
             SDL_Log("  >> 0x0401 marker=%d on frame %lu", fmv.marker0401(), frames);
         }
         app.uploadFrame(sh.ren, sh.tex, rgba.data());
-        SDL_RenderPresent(sh.ren);
 
         paceFrame(next, frame_ms);
         return true;
