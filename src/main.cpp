@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -287,11 +288,19 @@ class Player {
         if (files && files[0]) p->pickedFont_ = files[0];
     }
 
-    void useDevice(MusicDevice d) {
-        settings.device = d;
-        audio.setMusicDevice(d, settings.soundFont);
-        save();
+    void useDevice(MusicDevice d, const std::string& font) {
+        if (audio.setMusicDevice(d, font)) {
+            settings.device = d;
+            settings.soundFont = font;
+            save();
+            return;
+        }
+        std::string text = d == MusicDevice::SoundFont ? "This is not a SoundFont the player can use:\n" + font
+                                                       : "The UltraSound's instruments are not in your copy of the game.";
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Creature Shock", text.c_str(), nullptr);
+        audio.setMusicDevice(settings.device, settings.soundFont);
     }
+    void useDevice(MusicDevice d) { useDevice(d, settings.soundFont); }
 
     void menus() {
         if (ImGui::BeginMenu("Sound")) {
@@ -331,16 +340,14 @@ class Player {
     }
 
     void panels() {
+        std::string font;
         {
             std::lock_guard g(pickedLock_);
             if (!picked_.empty()) addFolder(picked_, true);
             picked_.clear();
-            if (!pickedFont_.empty()) {
-                settings.soundFont = pickedFont_;
-                useDevice(MusicDevice::SoundFont);
-            }
-            pickedFont_.clear();
+            std::swap(font, pickedFont_);
         }
+        if (!font.empty()) useDevice(MusicDevice::SoundFont, font);
         if (!host.running()) launcher();
         if (host.showDebug) debug();
         if (settings.map != LevelMap::Off) {
@@ -477,7 +484,8 @@ int run(int argc, char** argv) {
             device = MusicDevice::UltraSound;
         } else if (a == "--soundfont") {
             device = MusicDevice::SoundFont;
-            soundFont = next();
+            std::error_code none;
+            soundFont = std::filesystem::absolute(next(), none).string();
         } else if (a == "--difficulty") {
             difficulty = std::clamp(std::atoi(next().c_str()), 0, 2);
         } else if (a == "--robot") {
@@ -528,7 +536,10 @@ int run(int argc, char** argv) {
     }
 
     if (action == "--wav") {
-        p->audio.setMusicDevice(device, soundFont);
+        if (!p->audio.setMusicDevice(device, soundFont)) {
+            std::fprintf(stderr, "cannot use %s\n", device == MusicDevice::SoundFont ? soundFont.c_str() : "VOC/*.PAT");
+            return 1;
+        }
         return writeWav(p->audio, arg, robotFile) ? 0 : 1;
     }
 

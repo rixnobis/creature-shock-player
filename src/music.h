@@ -32,8 +32,11 @@ enum class MusicDevice { SoundBlaster, UltraSound, SoundFont };
 class Music {
   public:
     explicit Music(const GameData& d) : data_(d) {}
-    // Falls back to the Sound Blaster when the device cannot be had. `font` is the file of a SoundFont.
-    void setDevice(MusicDevice dev, const std::string& font = {});
+    // Loading a synth can take seconds, so that is done apart from the switch. Null when it cannot be had; `font` is
+    // the file of a SoundFont.
+    static std::unique_ptr<MusicSynth> makeSynth(const GameData& d, MusicDevice dev, const std::string& font = {});
+    // Takes the new synth and leaves the old one in `synth`.
+    void setDevice(MusicDevice dev, std::unique_ptr<MusicSynth>& synth);
     MusicDevice device() const { return device_; }
     void setVolume(int v) { volume_ = v; }  // 0-15
 
@@ -46,7 +49,6 @@ class Music {
   private:
     const GameData& data_;
     MusicDevice device_ = MusicDevice::SoundBlaster;
-    std::string font_;
     std::unique_ptr<MusicSynth> synth_;
     int volume_ = 15;
     std::string name_, next_;
@@ -58,7 +60,6 @@ class Music {
     double fade_ = 1;
     bool on_ = false;
 
-    void makeSynth();
     void start(std::string name);  // a copy: it may be given next_, which it clears
     uint32_t readLength();
     void runEvent();
