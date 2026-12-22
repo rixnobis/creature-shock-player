@@ -1,9 +1,7 @@
 # build output
 /build/
-/bins/
-/deps/
 /objs/
-/player
+/creature-shock-player
 *.o
 *.obj
 

@@ -1,0 +1,13 @@
+name: Duplicate check
+
+on:
+  pull_request:
+    paths-ignore: ["**/*.md", "**/*.po", "**/*.txt", "**/*.png"]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  dup-check:
+    uses: pcsx-redux/.github/.github/workflows/dup-check.yml@142aee3d2a4e9db93e9b17bd3c91cc5d0e446665

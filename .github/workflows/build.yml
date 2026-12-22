@@ -1,0 +1,67 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-14 cmake pkg-config libasound2-dev libpulse-dev libpipewire-0.3-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev libdecor-0-dev libegl-dev libgles-dev libdrm-dev libgbm-dev \
+            libdbus-1-dev libudev-dev
+      - name: Cache SDL
+        id: sdl
+        uses: actions/cache@v5
+        with:
+          path: build/sdl
+          key: sdl-${{ runner.os }}-${{ hashFiles('.gitmodules', '.git/modules/third_party/SDL/HEAD') }}
+      - name: Build SDL
+        if: steps.sdl.outputs.cache-hit != 'true'
+        run: make sdl
+      - name: Build
+        run: make -j4 CXX=g++-14
+      - name: Self-test
+        run: ./creature-shock-player --zonetest
+      - uses: actions/upload-artifact@v6
+        with:
+          name: creature-shock-player-linux-x86_64
+          path: |
+            creature-shock-player
+            README.md
+            LICENSE
+
+  windows:
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build
+        run: msbuild vsprojects/crshock.slnx /m /p:Configuration=Release /p:Platform=x64
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir out
+          find vsprojects -name '*.exe' -path '*Release*'
+          cp "$(find vsprojects -name 'crshock.exe' -path '*Release*' | head -1)" out/creature-shock-player.exe
+          cp README.md LICENSE out/
+          ./out/creature-shock-player.exe --zonetest
+      - uses: actions/upload-artifact@v6
+        with:
+          name: creature-shock-player-windows-x64
+          path: out

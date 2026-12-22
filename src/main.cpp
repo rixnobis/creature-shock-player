@@ -1,5 +1,5 @@
 // Creature Shock player.
-//   crshock_player --gamedata <dir> [action]
+//   creature-shock-player --gamedata <dir> [action]
 //
 // With no action flag the player boots into a window and the Launch menu drives
 // the modes. With an action flag it runs that mode immediately (so changes can
@@ -146,7 +146,10 @@ int main(int argc, char** argv) {
             act = Act::SprTest;
         else if (a == "--zonetest")
             act = Act::ZoneTest;
-        else {
+        else if (a == "--help" || a == "-h") {
+            usage(argv[0]);
+            return 0;
+        } else {
             std::fprintf(stderr, "unknown argument: %s\n", a.c_str());
             usage(argv[0]);
             return 2;
