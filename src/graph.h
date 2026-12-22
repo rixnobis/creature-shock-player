@@ -25,9 +25,9 @@ enum : uint16_t {
     MonsterHeal = 0x0204,
     MonsterMask = 0x0205,
     Vary = 0x0300,          // the least played of these is taken
-    IfDead = 0x0301,
+    IfDead = 0x0301,        // and that is the end of the level
     IfBeaten = 0x0302,
-    IfDeadNow = 0x0303,     // as IfDead, and drops a waiting click
+    IfDeadNow = 0x0303,     // goes on to a last film; drops a waiting click
     Fail = 0x0304,
     ShootStage = 0x0305,
     IfBeaten0 = 0x0310,     // 0x310-0x313: that target was beaten

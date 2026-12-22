@@ -237,7 +237,7 @@ int LevelRun::scan() {
 
 void LevelRun::act(int index) {
     const Graph::Entry e = graph.at(node, index);
-    interactive = e.op != op::Scene && e.op != op::Fail;
+    interactive = e.op != op::Scene && e.op != op::Fail && e.op != op::IfDead;
     int next = e.param;
     switch (e.op) {
         case op::Vary:
@@ -248,6 +248,7 @@ void LevelRun::act(int index) {
             noLimits();
             break;
         case op::Fail:
+        case op::IfDead:
             outcome = Outcome::Died;
             break;
         case op::ShootStage:
