@@ -141,7 +141,7 @@ Mouse Host::held() {
     m.left |= latched_.left;
     m.right |= latched_.right;
     latched_ = {};
-    if (captured_) {
+    if (captured_ && !robot_) {
         m.x = 160 + (int)dx_;
         m.y = 100 + (int)dy_;
         dx_ -= (int)dx_;

@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "shoot.h"
+
 namespace {
 
 constexpr int PANEL_X = 319, PANEL_Y = 147;
@@ -54,7 +56,8 @@ void Sounds::load(const Audio& a) {
     for (int i = 0; i < 8; i++) grunt[i] = a.loadVoc("VOC/PGRUNT" + std::to_string(i) + ".VOC");
 }
 
-LevelRun::LevelRun(Host& h, int difficulty, int n) : host(h), level(n), difficulty_(std::clamp(difficulty, 0, 2)) {}
+LevelRun::LevelRun(Host& h, const Program& program, int difficulty, int n)
+    : host(h), level(n), program_(program), difficulty_(std::clamp(difficulty, 0, 2)) {}
 
 bool LevelRun::load() {
     if (!graph.load(host.data, level) || !sprites.load(host.data)) return false;
@@ -246,7 +249,7 @@ void LevelRun::act(int index) {
             outcome = Outcome::Died;
             break;
         case op::ShootStage:
-            runShootStage(*this, e.param - 500);
+            runShootStage(*this, program_, e.param - 500);
             host.setRate(15);
             next = -1;
             break;

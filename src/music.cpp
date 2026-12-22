@@ -373,7 +373,7 @@ class PatchSynth : public MusicSynth {
         const Channel& c = channels_[v.channel];
         const Patch::Wave& w = *v.w;
         float pan = v.drum ? w.pan : c.pan;
-        float g = v.gain * c.volume * c.expression * 0.5f;
+        float g = v.gain * c.volume * c.expression * 1.2f;
         float left = g * std::sqrt(1 - pan), right = g * std::sqrt(pan);
         double step = v.step * std::pow(2.0, c.bend / 12.0);
         for (int i = 0; i < n; i++) {
