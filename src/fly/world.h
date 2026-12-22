@@ -120,6 +120,9 @@ FLY_VAR(Vec, gravity, 0x754b4);
 FLY_VAR(Vec, showOffset, 0x7556c);  // from the camera
 FLY_VAR(Pool, sightingPool, 0x75578);
 FLY_VAR(u32, controlBits, 0x75ab4);  // what the player does with the mouse
+FLY_VAR(Ptr<Behaviour>, lastEnemy, 0x75380);  // the first mission is won when it is gone
+FLY_VAR(Ptr<Object>, aimedAt, 0x75388);       // what the enemies shoot at
+FLY_VAR(u8, nextIsSilent, 0x76b54);           // the next explosion makes no sound
 
 FLY_VAR(Object, cameraObject, 0xc0dc4);    // `camera` is its place in the world
 FLY_VAR(Ptr<Camera>, theCamera, 0xc0e50);  // the behaviour of cameraObject
@@ -166,6 +169,8 @@ struct SpawnKind {
     Fn start;  // makes it; may be 0
 };
 static_assert(sizeof(SpawnKind) == 16);
+FLY_VAR(SpawnKind, spawnKinds, 0x79ba4);  // by Spawn::kind
+inline const SpawnKind& kindOf(const Spawn* spawn) { return (&spawnKinds)[spawn->kind]; }
 
 #pragma pack(push, 1)
 struct Asset {  // in lists of what a mission or a wave needs from disk. The first entry of a list says nothing
@@ -228,6 +233,12 @@ static_assert(sizeof(Waypoint) == 0x18);
 FLY_VAR(Pool, colliderPool, 0x76a60);
 FLY_VAR(Ptr<Node>, colliderLists, 0xe208c);  // the first of four
 FLY_VAR(Pool, waypointPool, 0x7ade0);
+FLY_VAR(SpriteDef, antibodySprite, 0x7b0c0);
+FLY_VAR(SpriteDef, kamikazeSprite, 0x852bc);
+FLY_VAR(SpriteDef, mantaSprite, 0x8697c);
+FLY_VAR(SpriteDef, shieldSprite, 0x878b0);
+FLY_VAR(SpriteDef, shipSprite, 0xb1850);
+FLY_VAR(SpriteDef, laserSprite, 0xb1974);  // the shots of the ship
 FLY_VAR(SpriteDef, explosionSprite, 0xb1f0c);
 FLY_VAR(ModelDef, sparkModel, 0xb20f8);
 

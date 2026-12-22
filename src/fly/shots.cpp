@@ -4,12 +4,8 @@
 namespace fly {
 
 namespace {
-FLY_VAR(Ptr<Object>, aimedAt, 0x75388);
-FLY_VAR(Ptr<Matrix>, shooterMatrix, 0xd2b44);
-FLY_VAR(Ptr<Track>, trackOfShots, 0x76ab4);  // set while a gun of the canyon fires; the player's shots fly through the walls
-FLY_VAR(u8, nextIsSilent, 0x76b54);          // the next explosion makes no sound
-FLY_VAR(u32, sparkRandom, 0x76b50);          // place in the table of random numbers
-FLY_VAR(Motion, sparkMotion, 0x76b55);       // shared by all sparks
+FLY_VAR(u32, sparkRandom, 0x76b50);     // place in the table of random numbers
+FLY_VAR(Motion, sparkMotion, 0x76b55);  // shared by all sparks
 
 constexpr Fn DrawSprite = address::drawAsSprite, DrawModel = address::drawAsModel;
 constexpr Fn StepShot = address::stepShot, StepExplosion = address::stepExplosion, StepWreck = address::stepWreck;
@@ -90,8 +86,8 @@ Behaviour* fire(Behaviour* shooter, Weapon* weapon) {
     Object* from = shooter->object;
     Object* target = aimedAt;
     Local<Vec> at, angle, speed;
-    shooterMatrix = worldMatrix(from);
-    turn(&weapon->muzzle, at.get(), shooterMatrix.get());
+    objectMatrix = worldMatrix(from);
+    turn(&weapon->muzzle, at.get(), objectMatrix.get());
     at->x += from->world.x;
     at->y += from->world.y;
     at->z += from->world.z;
@@ -140,8 +136,8 @@ Behaviour* makeModelShot(Behaviour* shooter, Projectile* p, Vec* at, Vec* angle,
     Shot* shot = newShot(shooter, p, at, speed, true);
     Object* o = shot->object;
     o->angle = *angle;
-    if (stage == 1 && trackOfShots) {
-        shot->track = trackOfShots;
+    if (stage == 1 && shotTrack) {
+        shot->track = shotTrack;
         Ptr<Collider> c = addCollider(nullptr, TakesDamage, Sphere, 3, &shot->track);
         c->health = 0x1fa4;
         c->radius = o->anim.model->hitRadius;

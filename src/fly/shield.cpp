@@ -14,13 +14,9 @@ constexpr i32 ShieldPerLevel = 0x333;
 constexpr i32 Levels = 10;
 constexpr i32 RechargeTime = 0x8000;
 
-FLY_VAR(SpriteDef, shieldSprite, 0x878b0);
 FLY_VAR(const Vec, shieldPosition, 0x76a54);
-FLY_VAR(i32, rechargeDifficulty, 0x76a18);
-FLY_VAR(i32, rechargeStage, 0x75320);
 using RechargeTable = i32[2][4];  // stage, difficulty
 FLY_VAR(const RechargeTable, recharge, 0x76a1c);
-
 
 }  // namespace
 
@@ -81,7 +77,7 @@ void stepShieldDisplay(ShieldDisplay* d) {
     i32& health = d->shield->health;
 
     if (now - d->time >= 0) {
-        health += recharge[rechargeStage][rechargeDifficulty];
+        health += recharge[stageCopy][stageDifficulty];
         d->time = now + RechargeTime;
     }
     health = std::clamp(health, 0, FullShield);

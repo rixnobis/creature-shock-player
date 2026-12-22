@@ -8,6 +8,8 @@ namespace foetools {
 
 using Gun = Weapon;
 
+FLY_VAR(Vec, noRotation, 0x754f0);
+
 // Bits of flagBytes[2] and [3] of a collider.
 constexpr u8 AnyHit = 0xf0;
 constexpr u8 Touched = 0x10;

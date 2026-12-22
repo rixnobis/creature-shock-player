@@ -89,12 +89,12 @@ i32 stepAnimation(Animation* a) {
 
 // ---- sprites ----
 
-// Leaves the four corners of a turned sprite in turnedCorner.
+// Leaves the four corners of a turned sprite in spareCorners.
 void turnSprite(const Point* centre, i32 angle, const Cel* cel, i32 scale) {
     const Image* image = cel->face->image;
     if (!image) return;
 
-    Point* corners = &turnedCorner;
+    Point* corners = spareCorners.at;
     i32 left = -image->ax, right = image->w - image->ax;
     i32 top = -image->ay, bottom = image->h - image->ay;
     corners[0] = {left, top};
@@ -155,7 +155,7 @@ void stepStars() {
 i32 noise(u32* position, i32 range) {
     u32 i = *position;
     *position = (i + 1) & 0xff;
-    return u32((&noiseTable)[i] * range) >> 12;
+    return u32(noiseTable[i] * range) >> 12;
 }
 
 // ---- angles: 0x10000 is a full turn, sines have 15 bits behind the point ----
@@ -401,7 +401,7 @@ void projectPoints(const Vec* points, const Vec* offset, ScreenVertex* out, i32 
 
 static u32 textureCount(const ModelDef* model) { return model->unknown20; }
 
-static void selectTextureFile() { textureFile = &(&textureFiles)[textureStage]; }
+static void selectTextureFile() { textureFile = &(&textureFiles)[stageCopy]; }
 
 // Loads the picture with the textures of this mission, unless it is there already, and cuts it into sheets.
 static void loadTextureSheets() {

@@ -91,6 +91,7 @@ struct Shot : Behaviour {
     Ptr<Collider> walls;  // 0x38, its collider for the walls, if it has one
 };
 static_assert(sizeof(Shot) == 0x3c);
+FLY_VAR(Ptr<Track>, shotTrack, 0x76ab4);  // while a gun of the canyon fires: the piece it is in
 
 // One line of the script of a big explosion.
 struct Blast {

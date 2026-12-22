@@ -1,14 +1,9 @@
 // 3D models, sprites of objects, and the depth-sorted lists a frame is drawn from.
 #pragma once
-#include <cstddef>
-
 #include "functions.h"
+#include "space.h"
 
 namespace fly {
-
-struct Corners {
-    Point at[4];
-};
 
 // How things darken with distance, and how far away textures are still worth drawing.
 struct LightRange {
@@ -96,11 +91,9 @@ FLY_VAR(u32, modelVariant, 0xe1e80);
 FLY_VAR(Ptr<u8>, paletteOfColour, 0xe1e88);  // palette index of a 5:5:5 colour
 FLY_VAR(i32, modelUnknown14, 0xe1e8c);
 FLY_VAR(Ptr<ModelDef>, drawnModel, 0xe1e90);
-FLY_VAR(Matrix, viewMatrix, 0xe1e94);  // object to camera
 FLY_VAR(Vec, modelSun, 0xe1eb8);       // sunDirection seen from the object
 FLY_VAR(Ptr<LightRange>, lightRange, 0xe1ec8);
 FLY_VAR(u8, modelMarked, 0xe1ecc);
-FLY_VAR(Corners, spareCorners, 0x10b6d8);
 
 // Where a store is full the game goes on with address 0 and writes there.
 template <class T>

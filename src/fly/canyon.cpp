@@ -15,7 +15,6 @@ std::span<Track> allPieces() { return {&firstPiece, PieceCount}; }
 
 enum PieceFlags : u8 { HasSpawns = 0x10, SpawnsStarted = 0x20 };
 
-FLY_VAR(SpawnKind, spawnKinds, 0x79ba4);
 
 // The pieces in view get their objects anew every frame.
 constexpr u32 ShownMax = 10;
@@ -34,7 +33,7 @@ constexpr i32 NearestReach = 32000;
 ModelDef* modelOf(const Track* piece) { return reinterpret_cast<ModelDef*>(piece->shape.get()); }
 
 Behaviour* spawnScenery(Track* piece, Spawn* spawn, Ptr<Node>& list) {
-    const SpawnKind& kind = (&spawnKinds)[spawn->kind];
+    const SpawnKind& kind = kindOf(spawn);
     Vec place{piece->pos.x + spawn->x, piece->pos.y + spawn->y, piece->pos.z + spawn->z};
     Object* object = makeFixture(kind.flags & 2, &place, &spawn->angle, kind.def);
     link(&list, &object->node);
@@ -178,8 +177,7 @@ void enterCanyon(void* where, bool isPiece, Object* ship, Object* camera) {
 
 void startSpawns(Track* piece) {
     for (Spawn& spawn : std::span(piece->spawns.get(), piece->spawnCount)) {
-        Fn start = (&spawnKinds)[spawn.kind].start;
-        if (start) call(start, piece, &spawn);
+        if (Fn start = kindOf(&spawn).start) call(start, piece, &spawn);
     }
     piece->flagBytes[0] |= SpawnsStarted;
 }

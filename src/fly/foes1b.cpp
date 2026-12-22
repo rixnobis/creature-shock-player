@@ -67,8 +67,6 @@ bool burstIfDestroyed(Behaviour* b, const Collider* c) {
 
 // ---- Nets ----
 
-FLY_VAR(Vec, strandAngle, 0x754f0);
-
 Behaviour* makeStrand(Behaviour* owner, Behaviour* from, Behaviour* to) {
     constexpr u32 Name = 0x716ee;
     Strand* s = newFoe<Strand>(address::stepStrand, Name);
@@ -77,7 +75,7 @@ Behaviour* makeStrand(Behaviour* owner, Behaviour* from, Behaviour* to) {
     connect(s, o);
     wearModel(o, copyModel(&at<ModelDef>(0x84618)));  // a copy, for its corners move
     o->pos = {0, 0, 0x40};
-    o->angle = strandAngle;
+    o->angle = noRotation;
     giveMotion(o, 0x112);
     giveCollider(o, 0x1211, 0x199, 0x51, newBox({-0x20, 0x20, -0x20, 0x20, 0, 0}));
     auto* net = static_cast<Fishnet*>(owner);
@@ -481,13 +479,12 @@ void stepJellyWeb(JellyWeb* web) {
 
 // ---- The boss ----
 
-FLY_VAR(Ptr<Behaviour>, theBoss, 0x75380);
 constexpr u32 BossGates = 0x76110, BossGuns = 0x761d8, BossEnd = 0x76238;
 
 Behaviour* spawnBoss() {
     Vec pos = {0, 0x780, 0x14000};
-    theBoss = makeBoss(&pos, 0x9600);
-    return theBoss;
+    lastEnemy = makeBoss(&pos, 0x9600);
+    return lastEnemy;
 }
 
 static Ptr<Collider> giveGunCollider(Object* o, i32 x) {
@@ -514,7 +511,7 @@ Behaviour* makeBoss(const Vec* pos, i32 distance) {
     boss->time = now;
     link(&farObjects, &o->node);
     addBehaviour(boss);
-    theBoss = boss;
+    lastEnemy = boss;
     scenery->view->halfWidth = 0x1e00;
     scenery->view->halfHeight = 0x1400;
     return boss;
@@ -601,15 +598,15 @@ Behaviour* makeBossGate(Boss* boss, BossGateDef* def) {
     SpriteDef* sprite = nullptr;
     switch (def->kind) {
         case BossGateDef::MantaRay:
-            sprite = &at<SpriteDef>(0x8697c);
+            sprite = &mantaSprite;
             gate->fullSize = 0xa00;
             break;
         case BossGateDef::Antibody:
-            sprite = &at<SpriteDef>(0x7b0c0);
+            sprite = &antibodySprite;
             gate->fullSize = 0x380;
             break;
         case BossGateDef::Kamikaze:
-            sprite = &at<SpriteDef>(0x852bc);
+            sprite = &kamikazeSprite;
             gate->fullSize = 0x500;
             break;
     }

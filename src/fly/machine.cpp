@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "functions.h"
+#include "raster.h"
 
 namespace fly {
 
@@ -18,8 +19,6 @@ FLY_VAR(u32, scratchSize, 0x7492c);
 FLY_VAR(u32, scratchStart, 0x74930);
 FLY_VAR(u32, scratchTop, 0x74934);
 
-FLY_VAR(Ptr<u8>, drawTarget, 0xbe64c);
-FLY_VAR(Ptr<u8>, videoMemory, 0xbe668);
 FLY_VAR(i32, mousePresent, 0xbe670);
 FLY_VAR(i32, soundOn, 0x74378);
 FLY_VAR(i32, flying, 0xbc8f4);

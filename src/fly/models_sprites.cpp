@@ -25,8 +25,8 @@ void findViewMatrix(Object* o) {
 
 // The angle a sprite is turned by on screen.
 i32 rollOfView() {
-    i32 up = viewMatrix.m[1][0], right = viewMatrix.m[0][0];
-    return viewMatrix.m[2][2] < 0 ? arcTangent(up, -right) : -arcTangent(up, right);
+    i32 up = modelToCamera.m[1][0], right = modelToCamera.m[0][0];
+    return modelToCamera.m[2][2] < 0 ? arcTangent(up, -right) : -arcTangent(up, right);
 }
 
 Face* pictureOf(SpriteDef* def, Cel* cel) {
@@ -106,7 +106,7 @@ void drawAsSprite(Object* o, Vec* pos) {
     normalize(pos, &sight);
     i32 roll = rollOfView();
 
-    const auto& m = viewMatrix.m;
+    const auto& m = modelToCamera.m;
     i32 across = sight.x * m[0][0] + sight.y * m[1][0] + sight.z * m[2][0];
     if (m[2][2] >= 0) across = -across;
     i32 along = -(sight.x * m[0][1] + sight.y * m[1][1] + sight.z * m[2][1]);

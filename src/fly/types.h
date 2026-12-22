@@ -272,8 +272,10 @@ struct Behaviour {
 };
 static_assert(sizeof(Behaviour) == 0x30);
 
-FLY_VAR(i32, stage, 0x7531c);       // 0 or 1
+FLY_VAR(i32, stage, 0x7531c);      // 0 or 1
+FLY_VAR(i32, stageCopy, 0x75320);  // the same number
 FLY_VAR(i32, difficulty, 0x75324);
+FLY_VAR(i32, stageDifficulty, 0x76a18);  // the one the mission began with
 FLY_VAR(i32, frameTime, 0xc6308);   // length of this frame, 1/32768 s about (1092 at 30 frames a second)
 FLY_VAR(i32, now, 0xc630c);         // sum of frameTime
 FLY_VAR(Ptr<Behaviour>, player, 0x75374);
