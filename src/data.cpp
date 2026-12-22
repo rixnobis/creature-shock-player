@@ -48,7 +48,8 @@ class Image {
     struct Track {
         int number;
         bool audio;
-        uint32_t start;  // sector in this file
+        uint32_t start;  // sector in its file
+        fs::path file;
     };
 
     bool open(const fs::path& p) {
@@ -86,10 +87,14 @@ class Image {
         if (sector_ != 2352) return false;
         for (size_t i = 0; i < tracks_.size(); i++) {
             if (tracks_[i].number != number || !tracks_[i].audio) continue;
-            uint32_t end = i + 1 < tracks_.size() ? tracks_[i + 1].start : f_->size() / 2352;
-            uint32_t bytes = (end - tracks_[i].start) * 2352;
+            const Track& t = tracks_[i];
+            DiskFile f(t.file);
+            bool last = i + 1 == tracks_.size() || tracks_[i + 1].file != t.file;
+            uint32_t end = last ? f.size() / 2352 : tracks_[i + 1].start;
+            if (end <= t.start) return false;
+            uint32_t bytes = (end - t.start) * 2352;
             out.resize(bytes / 2);
-            return f_->read(tracks_[i].start * 2352, out.data(), bytes) == bytes;
+            return f.read(t.start * 2352, out.data(), bytes) == bytes;
         }
         return false;
     }
@@ -135,14 +140,16 @@ class ImageFile : public DataFile {
     Image::Extent e_;
 };
 
+// A cue sheet may have one file for the whole disc or one for each track.
 struct CueSheet {
-    fs::path file;
+    fs::path file;  // the one with the data track
     std::vector<Image::Track> tracks;
 };
 
 bool readCue(const fs::path& path, CueSheet& out) {
     std::ifstream f(path);
     std::string line;
+    fs::path file;
     while (std::getline(f, line)) {
         std::istringstream is(line);
         std::string word;
@@ -150,12 +157,18 @@ bool readCue(const fs::path& path, CueSheet& out) {
         word = upper(word);
         if (word == "FILE") {
             size_t a = line.find('"'), b = line.rfind('"');
-            if (a != std::string::npos && b > a) out.file = path.parent_path() / line.substr(a + 1, b - a - 1);
+            if (a != std::string::npos && b > a)
+                word = line.substr(a + 1, b - a - 1);
+            else
+                is >> word;
+            file = path.parent_path() / word;
         } else if (word == "TRACK") {
             int n = 0;
             std::string type;
             is >> n >> type;
-            out.tracks.push_back({n, upper(type) == "AUDIO", 0});
+            bool audio = upper(type) == "AUDIO";
+            out.tracks.push_back({n, audio, 0, file});
+            if (!audio && out.file.empty()) out.file = file;
         } else if (word == "INDEX" && !out.tracks.empty()) {
             int n = 0, m = 0, s = 0, fr = 0;
             char c;
@@ -220,7 +233,8 @@ void GameData::addFolder(const std::string& path, int depth) {
     for (auto& p : images) {
         if (std::find(used.begin(), used.end(), p.filename()) != used.end()) continue;
         CueSheet cue;
-        if (upper(p.extension().string()) == ".CUE" && readCue(p, cue)) used.push_back(cue.file.filename());
+        if (upper(p.extension().string()) == ".CUE" && readCue(p, cue))
+            for (const Image::Track& t : cue.tracks) used.push_back(t.file.filename());
         addImage(p.string());
     }
     if (depth < 2) {

@@ -298,7 +298,7 @@ void Scene::run() {
                     host_.audio.play(level_.sounds.shot, 5);
                     s = {300, 0, x, y};
                     p.ammo -= 4;
-                    p.shots++;
+                    p.shots++;  // the original never counts these as hits, so the statistics suffer
                     pause = 8;
                     break;
                 }

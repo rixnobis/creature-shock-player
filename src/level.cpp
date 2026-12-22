@@ -457,7 +457,7 @@ void LevelRun::input() {
                 blast_ = 1;
                 blastX_ = m.x;
                 blastY_ = m.y;
-                player.ammo -= 4;
+                player.ammo -= 4;  // two or three are enough for a shot, and it then goes below zero
                 host.audio.play(sounds.shot, 5);
                 player.shots++;
             }

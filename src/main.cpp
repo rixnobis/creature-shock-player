@@ -49,15 +49,15 @@ bool writeWav(Audio& audio, const std::string& tune, const std::string& path) {
     FILE* f = std::fopen(path.c_str(), "wb");
     if (!f) return false;
     constexpr uint32_t frames = MIX_RATE * 60;
-    writeWavHeader(f, frames);
+    bool ok = writeWavHeader(f, frames);
     audio.playMusic(tune);
     std::vector<int16_t> buf(MIX_RATE / 10 * 2);
     for (uint32_t i = 0; i < frames; i += MIX_RATE / 10) {
         std::fill(buf.begin(), buf.end(), (int16_t)0);
         audio.render(buf.data(), MIX_RATE / 10);
-        std::fwrite(buf.data(), 2, buf.size(), f);
+        ok &= std::fwrite(buf.data(), 2, buf.size(), f) == buf.size();
     }
-    return std::fclose(f) == 0;
+    return std::fclose(f) == 0 && ok;
 }
 
 // Runs on the build machines, which have no game files.
@@ -117,6 +117,13 @@ class Player {
     Settings settings;
     Story story;
     LevelRun* level = nullptr;
+
+    void save() {
+        settings.sound = host.soundVolume;
+        settings.music = host.musicVolume;
+        settings.squarePixels = host.squarePixels;
+        if (!settingsPath_.empty()) settings.save(settingsPath_);
+    }
 
     bool window() {
         if (!host.openWindow()) return false;
@@ -233,6 +240,7 @@ class Player {
                 }
             } catch (Leave) {
                 host.reset();
+                save();
             }
         }
     }
@@ -244,13 +252,6 @@ class Player {
     int level_ = 1, segment_ = 0, gallery_ = 0;
     std::mutex pickedLock_;
     std::string picked_;
-
-    void save() {
-        settings.sound = host.soundVolume;
-        settings.music = host.musicVolume;
-        settings.squarePixels = host.squarePixels;
-        if (!settingsPath_.empty()) settings.save(settingsPath_);
-    }
 
     static void SDLCALL onPicked(void* self, const char* const* files, int) {
         auto* p = (Player*)self;
@@ -465,7 +466,7 @@ int run(int argc, char** argv) {
     ScriptRobot robot;
     Recorder recorder;
     if (!recordFolder.empty() && !recorder.open(recordFolder)) return 1;
-    AutoRobot automatic(&p->level, autoFrames, recordFolder.empty() ? nullptr : &recorder);
+    AutoRobot automatic(&p->level, &p->story.inMissionMenu, autoFrames, recordFolder.empty() ? nullptr : &recorder);
     if (autoFrames > 0) {
         p->host.runHeadless(&automatic);
     } else if (!robotFile.empty()) {
@@ -492,6 +493,11 @@ int run(int argc, char** argv) {
         else if (action.empty() && robotFile.empty() && autoFrames == 0) p->shell();
     } catch (Quit) {
     } catch (Leave) {
+    }
+    p->save();
+    if (!recorder.close() || !robot.ok) {
+        std::fprintf(stderr, "not everything could be written\n");
+        return 1;
     }
     return 0;
 }
