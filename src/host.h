@@ -104,6 +104,8 @@ class Host {
     bool windowed_ = false, game_ = false;
     float imgX_ = 0, imgY_ = 0, imgW_ = 0, imgH_ = 0;
     float barHeight_ = 0, side_ = 0;
+    bool wide_ = false;  // the window was made wider for the side
+    int narrowWidth_ = 0, wideWidth_ = 0;
     bool barShown_ = false;
 
     void stepFlash();

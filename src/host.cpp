@@ -168,7 +168,11 @@ Mouse Host::clicked() {
 void Host::captureMouse(bool on) {
     captured_ = on;
     dx_ = dy_ = 0;
-    if (win_) SDL_SetWindowRelativeMouseMode(win_, on);
+    if (!win_) return;
+    SDL_SetWindowRelativeMouseMode(win_, on);
+    // The hidden pointer may be anywhere; shots must not press buttons.
+    int& flags = ImGui::GetIO().ConfigFlags;
+    flags = on ? flags | ImGuiConfigFlags_NoMouse : flags & ~ImGuiConfigFlags_NoMouse;
 }
 
 bool Host::takeKey() {
@@ -401,20 +405,27 @@ void Host::drawFrame(bool game) {
 
 void Host::setSide(float share) {
     if (share == side_) return;
-    int w = 0, h = 0;
-    if (win_ && SDL_GetWindowSize(win_, &w, &h) &&
-        !(SDL_GetWindowFlags(win_) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED))) {
-        w = (int)((float)w * (1 - side_) / (1 - share) + 0.5f);
-        SDL_Rect screen;
-        int x = 0, y = 0;
-        if (SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(win_), &screen) && SDL_GetWindowPosition(win_, &x, &y)) {
-            w = std::min(w, screen.w);
-            if (x + w > screen.x + screen.w) SDL_SetWindowPosition(win_, screen.x + screen.w - w, y);
-        }
-        SDL_SetWindowSize(win_, w, h);
-        if (clock_ == 0) SDL_SetWindowPosition(win_, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);  // not shown yet
-    }
+    bool open = share > side_;
     side_ = share;
+    int w = 0, h = 0, x = 0, y = 0;
+    if (!win_ || SDL_GetWindowFlags(win_) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED) || open == wide_) return;
+    SDL_GetWindowSize(win_, &w, &h);
+    wide_ = open;
+    if (!open) {
+        if (w == wideWidth_) w = narrowWidth_;
+        SDL_SetWindowSize(win_, w, h);
+        return;
+    }
+    narrowWidth_ = w;
+    w = (int)((float)w / (1 - share) + 0.5f);
+    SDL_Rect screen;
+    if (SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(win_), &screen) && SDL_GetWindowPosition(win_, &x, &y)) {
+        w = std::min(w, screen.w);
+        if (x + w > screen.x + screen.w) SDL_SetWindowPosition(win_, screen.x + screen.w - w, y);
+    }
+    wideWidth_ = w;
+    SDL_SetWindowSize(win_, w, h);
+    if (clock_ == 0) SDL_SetWindowPosition(win_, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);  // not shown yet
 }
 
 void Host::reset() {

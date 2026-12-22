@@ -45,7 +45,8 @@ class LevelMap {
     std::set<int> seen_;
 
     std::vector<Stroke> strokes_;
-    bool drawing_ = false, eraser_ = false, clearing_ = false;
+    enum { Nothing, Drawing, Erasing } hand_ = Nothing;  // while the button is down
+    bool eraser_ = false, clearing_ = false;
 
     int sheet_ = 0;
     float zoom_ = 1, panX_ = 0, panY_ = 0;
