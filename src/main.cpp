@@ -8,6 +8,7 @@
 
 #include "imgui.h"
 #include "robot.h"
+#include "shoot.h"
 #include "story.h"
 
 namespace {
@@ -20,15 +21,35 @@ void usage(const char* self) {
                  "  --playthrough          the whole game from its first video\n"
                  "  --mission <1-5>        the story from there on\n"
                  "  --play <1-3> [node]    walk a level, from a place given in hex\n"
+                 "  --shoot <500-508>      one light-gun scene\n"
                  "  --seg <1-3> <number>   one video of a level\n"
                  "  --standalone <file>    one video file, such as INTRO/INT0_0.AVS\n"
                  "  --screen <name>        title, missions, options, credits, stats1-3, briefing1, briefing2\n"
                  "  --dump <1-3>           print the map of a level\n"
+                 "  --wav <tune> <file>    write a minute of a tune, such as B1G, as a .wav file\n"
                  "  --files                print what was found\n"
                  "options\n"
                  "  --difficulty <0-2>     easy, medium, hard\n"
+                 "  --ultrasound           music on the Gravis UltraSound's instruments\n"
                  "  --robot <file>         no window: play from a list of actions (see src/robot.h)\n",
                  self);
+}
+
+bool writeWav(Audio& audio, const std::string& tune, const std::string& path) {
+    FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) return false;
+    constexpr uint32_t frames = MIX_RATE * 60, bytes = frames * 4;
+    const uint32_t header[11] = {0x46464952, bytes + 36, 0x45564157, 0x20746d66,   16,   0x00020001,
+                                 MIX_RATE,   MIX_RATE * 4, 0x00100004, 0x61746164, bytes};
+    std::fwrite(header, 1, sizeof header, f);
+    audio.playMusic(tune);
+    std::vector<int16_t> buf(MIX_RATE / 10 * 2);
+    for (uint32_t i = 0; i < frames; i += MIX_RATE / 10) {
+        std::fill(buf.begin(), buf.end(), (int16_t)0);
+        audio.render(buf.data(), MIX_RATE / 10);
+        std::fwrite(buf.data(), 2, buf.size(), f);
+    }
+    return std::fclose(f) == 0;
 }
 
 class Player {
@@ -77,7 +98,7 @@ class Player {
     bool ready() const { return data.exists("PAL/DEFAULT.PAL"); }
 
     void playLevel(int n, uint32_t node) {
-        LevelRun run(host, settings.difficulty, n);
+        LevelRun run(host, program, settings.difficulty, n);
         if (!run.load()) {
             message_ = "The files of level " + std::to_string(n) + " are missing.";
             std::fprintf(stderr, "%s\n", message_.c_str());
@@ -88,6 +109,20 @@ class Player {
             Outcome o = run.run(node);
             LevelStats s = run.stats();
             std::printf("level %d: outcome %d, %d shots, %d hits, %u ms\n", n, (int)o, s.shots, s.hits, s.millis);
+        } catch (...) {
+            level = nullptr;
+            throw;
+        }
+        level = nullptr;
+    }
+
+    void playGallery(int stage) {
+        LevelRun run(host, program, settings.difficulty, stage < 4 ? 1 : 2);
+        if (!run.load()) return;
+        level = &run;
+        try {
+            runShootStage(run, program, stage);
+            std::printf("health %d, %d shots\n", run.player.health, run.player.shots);
         } catch (...) {
             level = nullptr;
             throw;
@@ -151,8 +186,7 @@ class Player {
     std::string settingsPath_, message_;
     std::function<void()> job_;
     char folder_[1024] = "", file_[64] = "INTRO/INT0_0.AVS", node_[16] = "0";
-    int level_ = 1, segment_ = 0;
-    bool idle_ = true;
+    int level_ = 1, segment_ = 0, gallery_ = 0;
     std::mutex pickedLock_;
     std::string picked_;
 
@@ -234,6 +268,9 @@ class Player {
             ImGui::SameLine();
             if (ImGui::Button("Walk"))
                 job_ = [this] { playLevel(level_, (uint32_t)std::strtoul(node_, nullptr, 16)); };
+            ImGui::Combo("Light-gun scene", &gallery_, "500\000501\000502\000503\000504 (never used)\000505\000506\000507\000508\0");
+            ImGui::SameLine();
+            if (ImGui::Button("Shoot")) job_ = [this] { playGallery(gallery_); };
             ImGui::InputInt("Video", &segment_);
             ImGui::SameLine();
             if (ImGui::Button("Show")) job_ = [this] { playSegment(level_, segment_); };
@@ -293,6 +330,7 @@ int run(int argc, char** argv) {
     std::string action, arg, robotFile;
     std::vector<std::string> roots;
     int number = 0, difficulty = -1;
+    bool ultraSound = false;
     uint32_t node = 0;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -303,13 +341,19 @@ int run(int argc, char** argv) {
         };
         if (a == "--gamedata") {
             roots.push_back(next());
+        } else if (a == "--wav") {
+            action = a;
+            arg = next();
+            robotFile = next();
+        } else if (a == "--ultrasound") {
+            ultraSound = true;
         } else if (a == "--difficulty") {
             difficulty = std::clamp(std::atoi(next().c_str()), 0, 2);
         } else if (a == "--robot") {
             robotFile = next();
         } else if (a == "--playthrough" || a == "--files") {
             action = a;
-        } else if (a == "--mission" || a == "--dump") {
+        } else if (a == "--mission" || a == "--dump" || a == "--shoot") {
             action = a;
             number = std::atoi(next().c_str());
         } else if (a == "--play") {
@@ -350,6 +394,11 @@ int run(int argc, char** argv) {
         return 0;
     }
 
+    if (action == "--wav") {
+        p->audio.setMusicDevice(ultraSound ? MusicDevice::UltraSound : MusicDevice::SoundBlaster);
+        return writeWav(p->audio, arg, robotFile) ? 0 : 1;
+    }
+
     ScriptRobot robot;
     if (!robotFile.empty()) {
         if (!robot.load(robotFile)) {
@@ -361,12 +410,14 @@ int run(int argc, char** argv) {
         return 1;
     }
     if (difficulty >= 0) p->settings.difficulty = difficulty;
+    if (ultraSound) p->settings.ultraSound = true;
     p->apply();
 
     try {
         if (action == "--playthrough") p->story.play();
         else if (action == "--mission") p->story.mission(number);
         else if (action == "--play") p->playLevel(number, node);
+        else if (action == "--shoot") p->playGallery(number - 500);
         else if (action == "--seg") p->playSegment(number, (int)node);
         else if (action == "--standalone") p->story.video(arg);
         else if (action == "--screen" && !p->playScreen(arg)) usage(argv[0]);

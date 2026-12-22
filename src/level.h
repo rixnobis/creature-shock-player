@@ -8,6 +8,7 @@
 #include "fmv.h"
 #include "graph.h"
 #include "host.h"
+#include "program.h"
 
 struct LevelStats {
     int shots = 0, hits = 0;
@@ -41,7 +42,7 @@ struct Sounds {
 
 class LevelRun {
   public:
-    LevelRun(Host& host, int difficulty, int level);  // difficulty: 0 easy, 1 medium, 2 hard
+    LevelRun(Host& host, const Program& program, int difficulty, int level);  // difficulty: 0 easy, 1 medium, 2 hard
     bool load();
     Outcome run(uint32_t startNode = 0);
 
@@ -93,6 +94,7 @@ class LevelRun {
     uint8_t half = 0;  // palette half of the video on screen
 
   private:
+    const Program& program_;
     const int difficulty_;
     std::shared_ptr<DataFile> dat_;
     uint32_t started_ = 0, elapsed_ = 0;
@@ -123,6 +125,3 @@ class LevelRun {
     void readFacing();
     void noLimits();
 };
-
-// The light-gun scenes, op 0x305.
-void runShootStage(LevelRun& level, int stage);

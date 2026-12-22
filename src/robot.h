@@ -9,6 +9,8 @@
 //   150 key
 //   160 save out.ppm
 //   170 quit
+//
+// In the light-gun scenes 160 100 leaves the sight where it is, and anything else moves it by the difference.
 #pragma once
 #include <string>
 #include <vector>

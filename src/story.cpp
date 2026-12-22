@@ -84,7 +84,7 @@ void Story::mission(int now) {
     }
     LevelStats stats;
     auto walk = [&](int n) {
-        LevelRun run(host_, set_.difficulty, n);
+        LevelRun run(host_, program_, set_.difficulty, n);
         if (!run.load()) {
             SDL_Log("level %d: files missing", n);
             throw Leave{};
