@@ -256,46 +256,53 @@ void Story::closeScreen(const Palette& pal) {
     host_.flushInput();
 }
 
-int Story::titleMenu() {
+// Runs a menu until it is done or nobody has touched it for its minute: `click` answers a press of a button
+// and returns true to finish, `text` writes what is on the screen.
+void Story::menu(const std::string& picture, const std::function<bool(const Mouse&)>& click,
+                 const std::function<void()>& text) {
     Image back;
     Palette pal;
-    int choice = 0;
-    if (!openScreen("STILLS/LVL0_000.LBM", back, pal)) throw Leave{};
+    if (!openScreen(picture, back, pal)) throw Leave{};
     host_.setRate(30);
-    for (uint32_t start = host_.millis(); choice == 0 && host_.millis() - start <= PATIENCE;) {
+    bool done = false;
+    for (uint32_t start = host_.millis(); !done && host_.millis() - start <= PATIENCE;) {
         Mouse m = host_.clicked();
-        if (m.any()) {
-            if (within(m.y, 80, 101)) choice = 1;
-            if (within(m.y, 110, 131)) choice = 2;
-            if (within(m.y, 140, 161)) throw Leave{};
-        }
+        if (m.any()) done = click(m);
         host_.scr.drawBackdrop(back, 0, 0);
-        write(true, -1, 15, line(TITLE));
-        write(false, -1, 80, line(PLAY));
-        write(false, -1, 110, line(OPTIONS));
-        write(false, -1, 140, line(QUIT));
+        text();
         host_.scr.draw(font_[CURSOR], m.x, m.y);
         host_.show();
     }
     closeScreen(pal);
+}
+
+int Story::titleMenu() {
+    int choice = 0;
+    auto click = [&](const Mouse& m) {
+        if (within(m.y, 80, 101)) choice = 1;
+        if (within(m.y, 110, 131)) choice = 2;
+        if (within(m.y, 140, 161)) throw Leave{};
+        return choice != 0;
+    };
+    menu("STILLS/LVL0_000.LBM", click, [&] {
+        write(true, -1, 15, line(TITLE));
+        write(false, -1, 80, line(PLAY));
+        write(false, -1, 110, line(OPTIONS));
+        write(false, -1, 140, line(QUIT));
+    });
     return choice;
 }
 
 int Story::missionMenu() {
-    Image back;
-    Palette pal;
     int choice = 0;
-    if (!openScreen("STILLS/LVL0_001.LBM", back, pal)) throw Leave{};
-    host_.setRate(30);
-    for (uint32_t start = host_.millis(); choice == 0 && host_.millis() - start <= PATIENCE;) {
-        Mouse m = host_.clicked();
-        if (m.any()) {
-            if (within(m.y, 70, 91)) set_.difficulty = (set_.difficulty + 1) % 3;
-            if (within(m.y, 100, 125) && (++mission_ == 6 || mission_ > set_.checkpoint + 1)) mission_ = 1;
-            if (within(m.y, 140, 161)) choice = mission_;
-            if (mission_ > 3 && set_.difficulty == 0) set_.difficulty = 1;
-        }
-        host_.scr.drawBackdrop(back, 0, 0);
+    auto click = [&](const Mouse& m) {
+        if (within(m.y, 70, 91)) set_.difficulty = (set_.difficulty + 1) % 3;
+        if (within(m.y, 100, 125) && (++mission_ == 6 || mission_ > set_.checkpoint + 1)) mission_ = 1;
+        if (within(m.y, 140, 161)) choice = mission_;
+        if (mission_ > 3 && set_.difficulty == 0) set_.difficulty = 1;
+        return choice != 0;
+    };
+    menu("STILLS/LVL0_001.LBM", click, [&] {
         write(true, -1, 15, line(MISSION_TITLE));
         write(false, 20, 70, line(DIFFICULTY));
         write(false, 170, 70, line(EASY + (size_t)set_.difficulty));
@@ -303,18 +310,11 @@ int Story::missionMenu() {
         write(false, 120, 100, line(MISSIONS + (size_t)(mission_ - 1) * 2));
         write(false, 120, 112, line(MISSIONS + (size_t)(mission_ - 1) * 2 + 1));
         write(false, -1, 140, line(PLAY));
-        host_.scr.draw(font_[CURSOR], m.x, m.y);
-        host_.show();
-    }
-    closeScreen(pal);
+    });
     return choice;
 }
 
 void Story::optionsMenu() {
-    Image back;
-    Palette pal;
-    if (!openScreen("STILLS/LVL0_002.LBM", back, pal)) throw Leave{};
-    host_.setRate(30);
     auto slider = [&](int y, int v) {
         auto put = [&](char c, int x) {
             size_t g = (size_t)program_.at(SMALL_FONT, c);
@@ -328,28 +328,22 @@ void Story::optionsMenu() {
         put(']', 107 + v * 8);
         put('>', 241);
     };
-    bool done = false;
-    for (uint32_t start = host_.millis(); !done && host_.millis() - start <= PATIENCE;) {
-        Mouse m = host_.clicked();
-        if (m.any()) {
-            int step = within(m.x, 60, 76) ? -1 : within(m.x, 240, 256) ? 1 : 0;
-            if (within(m.y, 80, 101)) set_.sound = std::clamp(set_.sound + step, 0, 15);
-            if (within(m.y, 140, 161)) set_.music = std::clamp(set_.music + step, 0, 15);
-            done = within(m.y, 170, 191);
-            host_.setVolumes(set_.sound, set_.music);
-        }
-        host_.scr.drawBackdrop(back, 0, 0);
+    auto click = [&](const Mouse& m) {
+        int step = within(m.x, 60, 76) ? -1 : within(m.x, 240, 256) ? 1 : 0;
+        if (within(m.y, 80, 101)) set_.sound = std::clamp(set_.sound + step, 0, 15);
+        if (within(m.y, 140, 161)) set_.music = std::clamp(set_.music + step, 0, 15);
+        host_.setVolumes(set_.sound, set_.music);
+        return within(m.y, 170, 191);
+    };
+    menu("STILLS/LVL0_002.LBM", click, [&] {
         write(true, -1, 15, line(OPTIONS_TITLE));
         write(false, -1, 50, line(SOUND));
         write(false, -1, 110, line(MUSIC));
         write(false, -1, 170, line(OK));
         slider(80, set_.sound);
         slider(140, set_.music);
-        host_.scr.draw(font_[CURSOR], m.x, m.y);
-        host_.show();
-    }
+    });
     if (save) save();
-    closeScreen(pal);
 }
 
 void Story::statistics(int level, const LevelStats& s) {
