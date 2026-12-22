@@ -1,7 +1,111 @@
 #include "robot.h"
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
+
+void writeWavHeader(FILE* f, uint32_t frames) {
+    uint32_t bytes = frames * 4;
+    const uint32_t header[11] = {0x46464952, bytes + 36, 0x45564157,   0x20746d66, 16,         0x00020001,
+                                 MIX_RATE,   MIX_RATE * 4, 0x00100004, 0x61746164, bytes};
+    std::fwrite(header, 1, sizeof header, f);
+}
+
+bool Recorder::open(const std::string& folder) {
+    folder_ = folder + "/";
+    sound_ = std::fopen((folder_ + "sound.wav").c_str(), "wb");
+    times_ = std::fopen((folder_ + "times.txt").c_str(), "w");
+    if (sound_) writeWavHeader(sound_, 0);
+    return sound_ && times_;
+}
+
+Recorder::~Recorder() {
+    if (sound_) {
+        std::fseek(sound_, 0, SEEK_SET);
+        writeWavHeader(sound_, written_);
+        std::fclose(sound_);
+    }
+    if (times_) std::fclose(times_);
+}
+
+void Recorder::frame(Host& host) {
+    double now = host.time();
+    int n = (int)(now * MIX_RATE / 1000) - (int)(last_ * MIX_RATE / 1000);
+    last_ = now;
+    if (n > 0) {
+        std::vector<int16_t> pcm((size_t)n * 2, 0);
+        host.audio.render(pcm.data(), n);
+        written_ += (uint32_t)std::fwrite(pcm.data(), 4, (size_t)n, sound_);
+    }
+    char name[16];
+    std::snprintf(name, sizeof name, "%05d.ppm", ++frame_);
+    host.savePicture(folder_ + name);
+    std::fprintf(times_, "%.3f\n", now);
+}
+
+void AutoRobot::walk(LevelRun& l, Mouse& m) {
+    struct Spot {
+        uint32_t zone;
+        int x, y;
+    };
+    static constexpr Spot SPOTS[] = {{0x101, 200, 100}, {0x102, 5, 100},  {0x104, 310, 100}, {0x108, 120, 100},
+                                     {0x110, 200, 100}, {0x120, 100, 4}, {0x140, 100, 195}};
+    const Spot* pick = nullptr;
+    int fewest = 1 << 30;
+    for (const Spot& s : SPOTS) {
+        if (Graph::zoneAt(s.x, s.y, l.zones) != s.zone) continue;
+        if (int n = taken_[{l.node, s.zone}]; n < fewest) {
+            fewest = n;
+            pick = &s;
+        }
+    }
+    if (!pick) return;
+    m.x = pick->x;
+    m.y = pick->y;
+    m.left = true;
+    taken_[{l.node, pick->zone}]++;
+}
+
+void AutoRobot::frame(Host& host, Mouse& mouse, bool& bomb, bool& key) {
+    if (recorder_) recorder_->frame(host);
+    if (++frame_ > frames_) throw Quit{};
+    mouse = {};
+    LevelRun* l = *level_;
+    if (!l) {
+        key = frame_ % 20 == 0;
+        return;
+    }
+    if (!l->interactive) {
+        mouse.right = true;
+        return;
+    }
+    if (l->fight == 2) {
+        if (!l->aim) return;
+        mouse.x = 160 + std::clamp(l->aimX, -40, 40);
+        mouse.y = 100 + std::clamp(l->aimY, -40, 40);
+        mouse.left = std::abs(l->aimX) < 25 && std::abs(l->aimY) < 25;
+        mouse.right = !mouse.left && l->player.ammo > 16;
+        return;
+    }
+    if (l->fight == 1) {
+        for (const Fmv::Target& t : l->fmv.targets()) {
+            if (!t.bits) continue;
+            for (int y = t.y; y < t.y + t.h; y++)
+                for (int x = t.x; x < t.x + t.w; x++)
+                    if (t.hit(x, y) && Graph::zoneAt(x, y, l->zones) == 0) {
+                        mouse.x = x;
+                        mouse.y = y;
+                        mouse.left = true;
+                        return;
+                    }
+        }
+        mouse.right = l->player.ammo > 8;
+        if (!mouse.right || (l->frame & 1)) walk(*l, mouse);
+        return;
+    }
+    if (l->player.health * 4 < l->player.maxHealth && l->player.bombs > 0) bomb = true;
+    if (l->frame > 5) walk(*l, mouse);
+}
 
 bool ScriptRobot::load(const std::string& path) {
     std::ifstream f(path);

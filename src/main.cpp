@@ -32,17 +32,17 @@ void usage(const char* self) {
                  "options\n"
                  "  --difficulty <0-2>     easy, medium, hard\n"
                  "  --ultrasound           music on the Gravis UltraSound's instruments\n"
-                 "  --robot <file>         no window: play from a list of actions (see src/robot.h)\n",
+                 "  --robot <file>         no window: play from a list of actions (see src/robot.h)\n"
+                 "  --auto <frames>        no window: the player plays by itself for so long\n"
+                 "  --record <folder>      with --auto, save every picture and the sound\n",
                  self);
 }
 
 bool writeWav(Audio& audio, const std::string& tune, const std::string& path) {
     FILE* f = std::fopen(path.c_str(), "wb");
     if (!f) return false;
-    constexpr uint32_t frames = MIX_RATE * 60, bytes = frames * 4;
-    const uint32_t header[11] = {0x46464952, bytes + 36, 0x45564157, 0x20746d66,   16,   0x00020001,
-                                 MIX_RATE,   MIX_RATE * 4, 0x00100004, 0x61746164, bytes};
-    std::fwrite(header, 1, sizeof header, f);
+    constexpr uint32_t frames = MIX_RATE * 60;
+    writeWavHeader(f, frames);
     audio.playMusic(tune);
     std::vector<int16_t> buf(MIX_RATE / 10 * 2);
     for (uint32_t i = 0; i < frames; i += MIX_RATE / 10) {
@@ -164,6 +164,7 @@ class Player {
         LevelRun run(host, program, settings.difficulty, stage < 4 ? 1 : 2);
         if (!run.load()) return;
         level = &run;
+        audio.playMusic("B1G");
         try {
             runShootStage(run, program, stage);
             std::printf("health %d, %d shots\n", run.player.health, run.player.shots);
@@ -371,7 +372,8 @@ class Player {
 };
 
 int run(int argc, char** argv) {
-    std::string action, arg, robotFile;
+    std::string action, arg, robotFile, recordFolder;
+    int autoFrames = 0;
     std::vector<std::string> roots;
     int number = 0, difficulty = -1;
     bool ultraSound = false;
@@ -389,6 +391,10 @@ int run(int argc, char** argv) {
             action = a;
             arg = next();
             robotFile = next();
+        } else if (a == "--auto") {
+            autoFrames = std::atoi(next().c_str());
+        } else if (a == "--record") {
+            recordFolder = next();
         } else if (a == "--ultrasound") {
             ultraSound = true;
         } else if (a == "--difficulty") {
@@ -446,7 +452,12 @@ int run(int argc, char** argv) {
     }
 
     ScriptRobot robot;
-    if (!robotFile.empty()) {
+    Recorder recorder;
+    if (!recordFolder.empty() && !recorder.open(recordFolder)) return 1;
+    AutoRobot automatic(&p->level, autoFrames, recordFolder.empty() ? nullptr : &recorder);
+    if (autoFrames > 0) {
+        p->host.runHeadless(&automatic);
+    } else if (!robotFile.empty()) {
         if (!robot.load(robotFile)) {
             std::fprintf(stderr, "cannot read %s\n", robotFile.c_str());
             return 1;
@@ -467,7 +478,7 @@ int run(int argc, char** argv) {
         else if (action == "--seg") p->playSegment(number, (int)node);
         else if (action == "--standalone") p->story.video(arg);
         else if (action == "--screen" && !p->playScreen(arg)) usage(argv[0]);
-        else if (action.empty() && robotFile.empty()) p->shell();
+        else if (action.empty() && robotFile.empty() && autoFrames == 0) p->shell();
     } catch (Quit) {
     } catch (Leave) {
     }
