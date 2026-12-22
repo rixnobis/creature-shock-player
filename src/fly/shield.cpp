@@ -7,8 +7,8 @@ namespace fly {
 
 namespace {
 
-constexpr Fn StepShieldDisplay{0x3b4e3};
-constexpr Fn DrawFixedSprite{0x2ca87};
+constexpr Fn StepShieldDisplay = address::stepShieldDisplay;
+constexpr Fn DrawFixedSprite = address::drawAsOverlay;
 constexpr i32 FullShield = 0x2000;
 constexpr i32 ShieldPerLevel = 0x333;
 constexpr i32 Levels = 10;
@@ -21,8 +21,6 @@ FLY_VAR(i32, rechargeStage, 0x75320);
 using RechargeTable = i32[2][4];  // stage, difficulty
 FLY_VAR(const RechargeTable, recharge, 0x76a1c);
 
-using ColliderLists = Ptr<Node>[4];
-FLY_VAR(ColliderLists, colliderLists, 0xe208c);
 
 }  // namespace
 
@@ -52,20 +50,20 @@ ShieldDisplay* showShield(Player* p) {
 }
 
 ShieldDisplay* makeShieldDisplay(Collider* shield) {
-    ShieldDisplay* d = call<ShieldDisplay*>(Fn{0x2677f}, StepShieldDisplay, u32(sizeof(ShieldDisplay)), 0);
-    setName(d->name, 0x7179c);
+    ShieldDisplay* d = static_cast<ShieldDisplay*>(newBehaviour(StepShieldDisplay, u32(sizeof(ShieldDisplay)), 0));
+    copyName(d->name, 0x7179c);
     d->shield = shield;
     d->level = 0;
 
-    Object* o = call<Object*>(Fn{0x2a809});
-    setName(o->name, 0x7179c);
+    Object* o = newObject();
+    copyName(o->name, 0x7179c);
     d->object = o;
     o->behaviour = d;
     o->flags = 0x10002000;
     o->draw = DrawFixedSprite;
     o->anim.def = &shieldSprite;
-    call(Fn{0x2474a}, &o->anim);
-    call(Fn{0x2a996}, o);
+    startAnimation(&o->anim);
+    setNaturalSize(o);
     o->pos = shieldPosition;
     o->world = o->pos;
     giveMotion(o, 0x400);
@@ -97,7 +95,7 @@ void stepShieldDisplay(ShieldDisplay* d) {
     if ((d->state & 0xff) != ShieldDisplay::Still) return;
 
     auto play = [&](i32 sequence) {
-        call(Fn{0x249ca}, &o->anim, sequence);
+        startSequence(&o->anim, sequence);
         d->state = ShieldDisplay::Animating;
     };
     i32 level = health / ShieldPerLevel;
@@ -111,7 +109,7 @@ void stepShieldDisplay(ShieldDisplay* d) {
 }
 
 void resetColliders() {
-    for (Ptr<Node>& list : colliderLists) list = nullptr;
+    for (int i = 0; i < 4; i++) (&colliderLists)[i] = nullptr;
     resetPool(&colliderPool);
 }
 

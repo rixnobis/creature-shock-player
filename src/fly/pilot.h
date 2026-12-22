@@ -14,7 +14,7 @@ enum Input : u32 {
 };
 
 // How the ship answers to the mouse. Angles have 16 bits a turn, rates are per second.
-struct Steering {
+struct ShipSteering {
     i32 unknown0[4];
     i32 pitchRate;  // 0x10
     i32 unknown14;
@@ -29,7 +29,7 @@ struct Steering {
     i32 slideAcross;  // 0x50, sideways speed out of the yaw angle
     i32 slideUp;      // 0x54, vertical speed out of the pitch angle
 };
-static_assert(sizeof(Steering) == 0x58);
+static_assert(sizeof(ShipSteering) == 0x58);
 
 // The speed of the engine, 0x2000 = normal. A boost goes to `target`, stays for `hold` and comes back to `rest`.
 struct Throttle {
@@ -52,7 +52,7 @@ struct Throttle {
 };
 static_assert(sizeof(Throttle) == 0x20);
 
-struct Weapon {
+struct Launcher {
     Fn fire;  // makes a shot, returns its Behaviour
     u32 maxShots;
     i32 interval;
@@ -63,7 +63,7 @@ struct Player;
 struct Controls : Behaviour {
     Ptr<Player> owner;       // 0x30
     Ptr<u32> input;          // 0x34
-    Ptr<Steering> steering;  // 0x38
+    Ptr<ShipSteering> steering;  // 0x38
     i32 unused;              // 0x3c
 };
 static_assert(sizeof(Controls) == 0x40);
@@ -71,7 +71,7 @@ static_assert(sizeof(Controls) == 0x40);
 struct Weapons : Behaviour {  // `time`: when the next shot may go
     Ptr<Player> owner;        // 0x30
     Ptr<u32> input;           // 0x34
-    Ptr<Weapon> weapon;       // 0x38
+    Ptr<Launcher> weapon;       // 0x38
     i32 shots;                // 0x3c, on their way
 };
 static_assert(sizeof(Weapons) == 0x40);
@@ -92,18 +92,6 @@ struct Player : Behaviour {
 };
 static_assert(sizeof(Player) == 0x8c);
 
-struct ChaseCamera : Behaviour {
-    i32 unknown30[3];
-    i32 distance;          // 0x3c
-    Ptr<Object> followed;  // 0x40
-    i32 unknown44;
-    Vec middle;  // 0x48, of the canyon where the camera is
-    Vec goal;    // 0x54, where `middle` is heading
-    u32 flags;   // 0x60, 1 = the two speeds below are right
-    i32 speedX, speedY;
-};
-static_assert(sizeof(ChaseCamera) == 0x6c);
-
 struct OverlayEntry {
     Node node;
     Ptr<Object> object;
@@ -116,21 +104,15 @@ struct ShieldDisplay : Behaviour {
 };
 static_assert(sizeof(ShieldDisplay) == 0x38);
 
-FLY_VAR(u32, pilotInput, 0x75ab4);
 FLY_VAR(bool, shipLost, 0x75abc);
 FLY_VAR(bool, canyonPassed, 0x75abd);
 FLY_VAR(bool, wentLeft, 0x75abe);
 FLY_VAR(Ptr<Track>, wayNotTaken, 0x75b8f);
-FLY_VAR(Ptr<ChaseCamera>, chaseCamera, 0xc0e50);
-FLY_VAR(Ptr<Node>, shipObjects, 0xd7050);
-FLY_VAR(Ptr<Node>, cameraSpaceObjects, 0xd2b70);
-FLY_VAR(Ptr<Node>, behaviours, 0x754b0);
 FLY_VAR(Pool, overlayPool, 0x76a3c);
 FLY_VAR(Ptr<Node>, overlay, 0x76a50);
-FLY_VAR(Pool, colliderPool, 0x76a60);
 
 // Copies one of the program's names into an object or a behaviour.
-inline void setName(char* to, u32 name) {
+inline void copyName(char* to, u32 name) {
     const u8* from = mem + name;
     while ((*to++ = char(*from++))) {
     }

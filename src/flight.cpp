@@ -5,6 +5,7 @@
 #include <map>
 #include <stdexcept>
 
+#include "fly/autopilot.h"
 #include "fly/machine.h"
 #include "fly/stage.h"
 
@@ -52,6 +53,9 @@ class Player : public fly::Machine {
     std::map<const fly::u8*, Sound> sounds_;
 };
 
+bool underWay = false;
+int frames = 0;
+
 struct Captured {
     Host& host;
     explicit Captured(Host& h) : host(h) {
@@ -59,6 +63,7 @@ struct Captured {
         host.clickSounds(false);
     }
     ~Captured() {
+        underWay = false;
         host.captureMouse(false);
         host.clickSounds(true);
         host.audio.stopSounds();
@@ -79,9 +84,19 @@ bool runFlight(Host& host, const Program& program, int stage, int difficulty) {
     fly::difficulty = difficulty;
     host.setRate(30);
     fly::beginMission(stage);
+    underWay = true;
+    frames = 0;
     while (fly::missionFrame()) {
         std::copy_n(fly::backbuffer.get(), host.scr.px.size(), host.scr.px.begin());
         host.show();
+        frames++;
     }
     return fly::endMission();
+}
+
+bool flightPilot(Mouse& mouse) {
+    if (!underWay) return false;
+    fly::Steer s = fly::autopilot();
+    mouse = {160 + s.x * 20, 100 + s.y * 20, s.fire && frames % 4 != 0, false};
+    return true;
 }

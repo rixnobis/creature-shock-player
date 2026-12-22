@@ -21,7 +21,7 @@ constexpr i32 NearAngle = 0x16c;     // 2 degrees
 constexpr i32 MaxWalkSpeed = 0xa00;  // of a man on his way to his place
 
 static Fisherman* firstMan(const Fishnet* net) { return static_cast<Fisherman*>(net->children.get()); }
-static Fisherman* nextMan(const Fisherman* man) { return static_cast<Fisherman*>(nextOf(man)); }
+static Fisherman* nextMan(Fisherman* man) { return static_cast<Fisherman*>(nextOf(man)); }
 
 // Gives the men on the rim new places, at equal angles.
 void arrangeFishermen(Behaviour* b) {
@@ -64,9 +64,9 @@ Behaviour* addRandomFishnet() {
 
 // `roll` has no effect. `men` are those on the rim.
 Behaviour* addFishnet(Vec* place, i32, i32 men, i32 radius) {
-    Fishnet* net = create<Fishnet>(Fn{0x33965}, 0x716de, 0x1004);
+    Fishnet* net = create<Fishnet>(address::stepFishnet, 0x716de, 0x1004);
     Object* o = net->object;
-    call(Fn{0x2a8c1}, o, radius + 0x500);
+    setSize(o, radius + 0x500);
     o->pos = {place->x, place->y, camera.z + place->z};
     o->angle = {0, 0, 0};
     giveMotion(o, 0x37a)->ownSpeed.z = -0x780;
@@ -99,13 +99,13 @@ void stepFishnet(Behaviour* b) {
         else
             motion->turnAccel.z = -std::min(motion->turn.z * 3, 0x2aaa);
     }
-    if (ahead(o) < 0xa00) die(net);
+    if (ahead(o) < 0xa00) startDying(net);
     stepChildren(net);
 }
 
 Behaviour* addFisherman(Behaviour* b, i32 kind, i32 angle, i32 distance) {
     Fishnet* net = static_cast<Fishnet*>(b);
-    Fisherman* man = create<Fisherman>(Fn{0x33e04}, 0x716e6, EnemyObject);
+    Fisherman* man = create<Fisherman>(address::stepFisherman, 0x716e6, EnemyObject);
     Object* o = man->object;
     showSprite(o, fishermanSprite[kind]);
     if (flySequence[kind] != -1) playSequence(o, flySequence[kind]);
@@ -142,8 +142,8 @@ static void moveFisherman(Fisherman* man, i32& turn, i32& way) {
     Object* o = man->object;
     Motion* motion = o->motion;
     const Vec& p = o->pos;
-    man->angle = call<i32>(Fn{0x28038}, p.x, -p.y);
-    man->distance = call<i32>(Fn{0x23f22}, p.x * p.x + p.y * p.y + p.z * p.z);
+    man->angle = arcTangent(p.x, -p.y);
+    man->distance = squareRoot(p.x * p.x + p.y * p.y + p.z * p.z);
     turn = smallAngle(man->goalAngle - man->angle);
     way = man->goalDistance - man->distance;
     motion->ownSpeed.y = -clamp(way, -MaxWalkSpeed, MaxWalkSpeed);
@@ -153,14 +153,14 @@ static void moveFisherman(Fisherman* man, i32& turn, i32& way) {
     // His feet should point to the middle. While they do not, he turns, and flies slower.
     i32 lean = smallAngle(man->angle - o->angle.z);
     if (distanceOf(lean) <= NearAngle) return;
-    i32 cosine = call<i32>(Fn{0x27eb7}, lean);
+    i32 slower = cosine(lean);
     // Meant to ask whether he turns the right way already, but it compares the speed itself with 0 or 1.
     if (motion->turn.z == (lean < 0 ? 1 : 0))
         motion->turn.z += lean * 2;
     else
         motion->turn.z = lean * 2;
-    motion->ownSpeed.x = (motion->ownSpeed.x * cosine) >> 15;
-    motion->ownSpeed.y = (motion->ownSpeed.y * cosine) >> 15;
+    motion->ownSpeed.x = (motion->ownSpeed.x * slower) >> 15;
+    motion->ownSpeed.y = (motion->ownSpeed.y * slower) >> 15;
 }
 
 void stepFisherman(Behaviour* b) {
@@ -199,7 +199,7 @@ void stepFisherman(Behaviour* b) {
             while (other && !(areNeighbours(man, other) && !areTied(man, other))) other = nextMan(other);
             if (!other)
                 man->state = Resting;
-            else if (Behaviour* strand = callStack<Behaviour*>(Fn{0x34458}, net, man, other)) {
+            else if (Behaviour* strand = makeStrand(net, man, other)) {
                 strand->flags |= Go;
                 man->state = WaitForStrand;
             }
@@ -232,8 +232,8 @@ void stepFisherman(Behaviour* b) {
         releaseChildren(man);
         net->men--;
         if (man->state > Arriving) net->ready--;
-        explode(man);
-        die(man);
+        burst(man);
+        startDying(man);
     }
     stepChildren(man);
 }

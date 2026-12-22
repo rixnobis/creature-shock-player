@@ -9,11 +9,6 @@ namespace {
 
 constexpr u32 ScreenVertices = 0xdf0dc, ViewVertices = 0xd3b30;
 
-const Fn makeFace{0x40180}, setCorners{0x40096}, addFace{0x40225};
-const Fn scratch{0x1a0f4};
-const Fn matrixOf{0x2816d}, setViewMatrix{0x28723}, rotate{0x295a8};
-const Fn turnWanted{0x29920}, turnWantedFine{0x2981e};
-const Fn projectWanted{0x29b42}, projectAll{0x29ce3};
 
 template <class F>
 void forEachMesh(ModelDef* def, F f) {
@@ -39,7 +34,7 @@ void linkScreenCorners(ModelDef* def, Mesh* mesh) {
 }
 
 void linkViewCorners(ModelDef* def, Mesh* mesh) {
-    u32 size = def->flags & 0x10 ? sizeof(ViewPoint) : sizeof(Vec);
+    u32 size = def->flags & 0x10 ? sizeof(ModelPoint) : sizeof(Vec);
     for (i32 i = 0; i < mesh->quadCount; i++) {
         Quad& quad = mesh->quads[i];
         for (int c = 0; c < 4; c++) {
@@ -126,13 +121,13 @@ void preparePlanes() {
 ModelDef* copyModel(ModelDef* def) {
     // More than the description's 0x34 bytes: the game copies what follows it as well.
     constexpr u32 DefBytes = 0x4c;
-    auto* copy = callStack<ModelDef*>(scratch, DefBytes);
+    auto* copy = reinterpret_cast<ModelDef*>(takeScratch(DefBytes));
     if (!copy) return nullptr;
     memcpy(static_cast<void*>(copy), def, DefBytes);
     copy->flags |= 4;
 
     u32 meshBytes = def->meshCount * sizeof(MeshSet);
-    copy->meshes = callStack<MeshSet*>(scratch, meshBytes);
+    copy->meshes = reinterpret_cast<MeshSet*>(takeScratch(meshBytes));
     if (!copy->meshes) {
         dropModelCopy(copy);
         return nullptr;
@@ -144,7 +139,7 @@ ModelDef* copyModel(ModelDef* def) {
         const Mesh& from = def->meshes[i].detail[0];
         Mesh& to = copy->meshes[i].detail[0];
         u32 bytes = from.vertexCount * 3 * sizeof(i16);
-        to.vertices = callStack<i16*>(scratch, bytes);
+        to.vertices = reinterpret_cast<i16*>(takeScratch(bytes));
         if (!to.vertices) {
             dropModelCopy(copy);
             return nullptr;
@@ -172,9 +167,9 @@ void projectFrom(Vec* point, Vec* eye, Point* screen) {
 void turnWantedVertices(Object* o) {
     Mesh* mesh = o->anim.mesh;
     if (mesh->shift == 0)
-        turnedVertexCount = call<i32>(turnWanted, mesh->vertices, &viewPoints, &viewMatrix);
+        turnedVertexCount = turnVertices(mesh->vertices, &viewPoints, &viewMatrix);
     else if (mesh->shift == 4)
-        turnedVertexCount = call<i32>(turnWantedFine, mesh->vertices, &viewPoints, &viewMatrix, 4);
+        turnedVertexCount = turnSmallVertices(mesh->vertices, &viewPoints, &viewMatrix);
 }
 
 void turnAllVertices(Object* o) {
@@ -189,8 +184,8 @@ void turnAllVertices(Object* o) {
 }
 
 void clearWanted(u32 vertexCount, u32 quadCount) {
-    for (u32 i = 0; i < vertexCount; i++) (&viewPoints)[i].wanted = 0;
-    (&viewPoints)[vertexCount].wanted = -1;
+    for (u32 i = 0; i < vertexCount; i++) (&viewPoints)[i].used = 0;
+    (&viewPoints)[vertexCount].used = -1;
     for (u32 i = 0; i < quadCount; i++) (&quadFacing)[i] = 0;
     facingQuadCount = 0;
     turnedVertexCount = 0;
@@ -246,14 +241,14 @@ DrawList* layerOfModel() { return &drawLists + (drawnModel->flags & 3); }
 // Marks the quads that face the camera, and their corners.
 void cullQuads(const Mesh& mesh, const Vec& pos) {
     Vec eye{-pos.x, -pos.y, -pos.z};
-    call(rotate, &eye, &eye, &viewMatrix);
+    turnBack(&eye, &eye, &viewMatrix);
     clearWanted(mesh.vertexCount, mesh.quadCount);
     for (u32 i = 0; i < u32(mesh.quadCount); i++) {
         const Quad& quad = mesh.quads[i];
         i32 side = quad.normal.x * eye.x + quad.normal.y * eye.y + quad.normal.z * eye.z;
         if (side < -(quad.d + 0x3fff)) continue;
         (&quadFacing)[i] = 1;
-        for (auto corner : quad.view) at<ViewPoint>(corner.a).wanted = 1;
+        for (auto corner : quad.view) at<ModelPoint>(corner.a).used = 1;
         facingQuadCount++;
     }
 }
@@ -298,9 +293,9 @@ void drawAsModel(Object* o, Vec* pos) {
     if (u32 range = (def->flags & 0x1c00) >> 10) lightRange = &lightRanges + (range - 1);
     if (def->flags & 0x2000) modelBrightness = brightnessAt(pos->z, 0x1f);
 
-    objectMatrix = call<Matrix*>(matrixOf, o);
-    call(setViewMatrix, objectMatrix, &cameraMatrix);
-    call(rotate, &sunDirection, &modelSun, objectMatrix);
+    objectMatrix = worldMatrix(o);
+    setModelToCamera(objectMatrix, &cameraMatrix);
+    turnBack(&sunDirection, &modelSun, objectMatrix);
 
     const Mesh& mesh = *o->anim.mesh;
     bool culled = def->flags & 0x10;
@@ -309,10 +304,10 @@ void drawAsModel(Object* o, Vec* pos) {
     modelQuadCount = mesh.quadCount;
     if (culled) {
         turnWantedVertices(o);
-        call(projectWanted, &viewPoints, pos, &screenVertices);
+        projectUsedPoints(&viewPoints, pos, &screenVertices);
     } else {
         turnAllVertices(o);
-        call(projectAll, &viewVertices, pos, &screenVertices, mesh.vertexCount);
+        projectPoints(&viewVertices, pos, &screenVertices, mesh.vertexCount);
     }
     modelUnknown14 = def->unknown14;
     modelMarked = (o->flags & 0x400000) != 0;
@@ -407,7 +402,7 @@ void drawAll(DrawItem* item) {
 }  // namespace
 
 void drawItem(DrawItem* item) {
-    forEachFace(item, [](Face* face, i32) { call(addFace, face); });
+    forEachFace(item, [](Face* face, i32) { addToDisplayList(face); });
 }
 
 void drawFrame() {
@@ -417,7 +412,7 @@ void drawFrame() {
     for (DrawItem* item = (&drawLists)[ModelLayer].first; item; item = item->next)
         forEachFace(item, [&](Face* face, i32 depth) {
             for (; sprite && depth < sprite->depth; sprite = sprite->next) drawItem(sprite);
-            call(addFace, face);
+            addToDisplayList(face);
         });
     drawAll(sprite);
     drawAll((&drawLists)[OverlayLayer].first);
@@ -474,12 +469,12 @@ void dress(Face* face, const Face* texture, u32 colour) {
 
 void placeCorners(Face* face, const Quad& quad) {
     for (int i = 0; i < 4; i++) spareCorners.at[i] = {quad.screen[i]->x, quad.screen[i]->y};
-    call(setCorners, face, &spareCorners);
+    setCorners(face, &spareCorners.at[0].x);
 }
 
 Face* litTextured(Quad* quad, i32 depth, i32 textureLimit) {
     i32 shade = shadeOf(*quad, depth);
-    Face* face = call<Face*>(makeFace);
+    Face* face = newFace();
     Face* texture = nullptr;
     if (shade >= 8 && depth < textureLimit) texture = quad->texture->level[(&textureOfShade)[shade]].face;
     dress(face, texture, shaded(quad->colour, shade));
@@ -488,7 +483,7 @@ Face* litTextured(Quad* quad, i32 depth, i32 textureLimit) {
 }
 
 Face* flat(Quad* quad, u32 colour) {
-    Face* face = call<Face*>(makeFace);
+    Face* face = newFace();
     dress(face, nullptr, colour);
     placeCorners(face, *quad);
     return face;
@@ -499,7 +494,7 @@ Face* flat(Quad* quad, u32 colour) {
 Face* drawPlainQuad(Quad* quad, i32) { return flat(quad, paletteOfColour[quad->colour]); }
 
 Face* drawTexturedQuad(Quad* quad, i32) {
-    Face* face = call<Face*>(makeFace);
+    Face* face = newFace();
     dress(face, quad->texture->level[0].face, quad->colour);
     placeCorners(face, *quad);
     return face;

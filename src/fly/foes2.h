@@ -8,18 +8,6 @@ namespace fly {
 #pragma GCC diagnostic ignored "-Waddress-of-packed-member"
 #pragma pack(push, 1)
 
-struct ShortAngle {
-    i16 x, y, z;
-};
-
-// What stands in a piece of the canyon.
-struct Placement {
-    u16 kind;  // see FoeKind
-    i16 x, y, z;
-    ShortAngle angle;
-};
-static_assert(sizeof(Placement) == 14);
-
 struct FoeKind {
     u8 flags;  // 1 model, 2 sprite
     u8 unknown1[3];
@@ -29,17 +17,9 @@ struct FoeKind {
 };
 static_assert(sizeof(FoeKind) == 16);
 
-struct Waypoint {
-    Node node;
-    u32 kind;
-    Vec pos;
-};
-
 // What is needed to fly to a point: 0x26b86 sets the point, `steer` turns the object a bit towards it.
 struct Course {
-    u32 flags;  // 1 comes nearer, 2 reached
-    Vec target;
-    i32 distance;
+    Target goal;
     i32 unknown14[2];
     Ptr<Object> object;
     Ptr<i32> tuning;
@@ -141,7 +121,7 @@ struct LaserPost : Behaviour {
 static_assert(sizeof(LaserPost) == 0x58);
 struct BeamModel {
     ModelDef def;
-    foetools::Box box;
+    Box box;
 };
 static_assert(sizeof(BeamModel) == 0x4c);
 

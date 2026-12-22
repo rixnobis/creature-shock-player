@@ -220,6 +220,8 @@ struct Collider {
 
 // A piece of the canyon of the second mission.
 struct TrackShape;
+struct Spawn;
+#pragma pack(push, 2)
 struct Track {
     union {
         u32 flags;
@@ -229,7 +231,11 @@ struct Track {
     Ptr<Track> before[2];
     Ptr<TrackShape> shape;
     Vec pos;
+    u16 spawnCount;
+    Ptr<Spawn> spawns;
 };
+#pragma pack(pop)
+static_assert(sizeof(Track) == 0x2a);
 struct TrackShape {
     i32 unknown0[13];
     i32 left, right, top, bottom;  // 0x34

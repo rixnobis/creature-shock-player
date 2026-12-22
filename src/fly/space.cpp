@@ -90,11 +90,11 @@ i32 stepAnimation(Animation* a) {
 // ---- sprites ----
 
 // Leaves the four corners of a turned sprite in turnedCorner.
-void turnSprite(const Vec* centre, i32 angle, const Cel* cel, i32 scale) {
+void turnSprite(const Point* centre, i32 angle, const Cel* cel, i32 scale) {
     const Image* image = cel->face->image;
     if (!image) return;
 
-    ScreenPoint* corners = &turnedCorner;
+    Point* corners = &turnedCorner;
     i32 left = -image->ax, right = image->w - image->ax;
     i32 top = -image->ay, bottom = image->h - image->ay;
     corners[0] = {left, top};
@@ -147,12 +147,12 @@ void stepStars() {
         i32 distance = at.z - camera.z;
         i32 x = (at.x - camera.x) * 0x100 / distance + CentreX;
         i32 y = (at.y - camera.y) * 0x100 / distance + CentreY;
-        if (x >= 0 && x < 320 && y >= 0 && y < 2 * CentreY) call(Fn{0x13845}, x, y, 0xff);
+        if (x >= 0 && x < 320 && y >= 0 && y < 2 * CentreY) plot(x, y, 0xff);
     }
 }
 
 // The next of 256 random numbers that are the same in every game, from 0 up to `range`.
-u32 noise(u32* position, i32 range) {
+i32 noise(u32* position, i32 range) {
     u32 i = *position;
     *position = (i + 1) & 0xff;
     return u32((&noiseTable)[i] * range) >> 12;
@@ -310,7 +310,7 @@ i32 shrinkTo15Bits(const Vec* v, Vec* out) {
 // The vector of length 1.0 (0x8000) in the same direction.
 void normalize(const Vec* v, Vec* out) {
     shrinkTo15Bits(v, out);
-    u32 length = call<u32>(Fn{0x23f22}, out->x * out->x + out->y * out->y + out->z * out->z);
+    u32 length = squareRoot(out->x * out->x + out->y * out->y + out->z * out->z);
     i32 scale = length ? 0x10000000 / length : 0;
     *out = {out->x * scale >> 13, out->y * scale >> 13, out->z * scale >> 13};
 }
@@ -357,7 +357,7 @@ i32 turnSmallVertices(const i16* vertices, ModelPoint* points, const Matrix* m) 
     return turnUsedVertices(vertices, points, m, 11);
 }
 
-void projectPoint(const Vec* v, ScreenPoint* out) {
+void projectPoint(const Vec* v, Point* out) {
     if (v->z < 1)
         *out = {0x40000000, 0x40000000};
     else
@@ -407,7 +407,7 @@ static void selectTextureFile() { textureFile = &(&textureFiles)[textureStage]; 
 static void loadTextureSheets() {
     selectTextureFile();
     if (textureFile->flagBytes[1] & 0x80) return;
-    call(Fn{0x243c3}, textureFile.get());
+    loadSprite(textureFile.get());
     textureImage = textureCel.face->image;
     for (i32 i = 0; i < SheetCount; i++) {
         Image& sheet = (&textureSheets)[i];
@@ -440,7 +440,7 @@ bool loadModelTextures(ModelDef* model) {
     loadTextureSheets();
     placeTextures(model->textures, textureCount(model));
     model->flagBytes[1] |= ModelLoaded;
-    call(Fn{0x2b49e}, model);
+    prepareModel(model);
     return false;
 }
 
@@ -448,7 +448,7 @@ bool loadCanyonTextures(CanyonTextures* canyon) {
     if (canyon->flags & CanyonLoaded) return false;
     loadTextureSheets();
     placeTextures(canyon->textures, canyon->textureCount);
-    call(Fn{0x2b4d8});
+    prepareModels();
     canyon->flags |= CanyonLoaded;
     return false;
 }
@@ -460,7 +460,7 @@ bool dropModelTextures(ModelDef* model) {
         for (u32 i = 0; i < textureCount(model); i++)
             if (Face* face = element(model->textures, i)->level[0].face) face->image = nullptr;
     selectTextureFile();
-    call(Fn{0x2466c}, textureFile.get());
+    unloadSprite(textureFile.get());
     model->flagBytes[1] &= ~ModelLoaded;
     return true;
 }
@@ -468,7 +468,7 @@ bool dropModelTextures(ModelDef* model) {
 bool dropCanyonTextures(CanyonTextures* canyon) {
     if (!(canyon->flags & CanyonLoaded)) return true;
     selectTextureFile();
-    call(Fn{0x2466c}, textureFile.get());
+    unloadSprite(textureFile.get());
     canyon->flags &= ~CanyonLoaded;
     return true;
 }

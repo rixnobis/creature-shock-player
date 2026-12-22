@@ -24,11 +24,6 @@ struct Side {
 };
 static_assert(sizeof(Side) == 12);
 
-struct Picture {  // a full background, 0x15511
-    u16 w, h;
-    Ptr<u8> pixels;
-};
-
 constexpr i32 MaxFaces = 2000;
 FLY_VAR(Face, firstFace, 0xe6518);  // the store
 FLY_VAR(Face, blankFace, 0x10b6f8);

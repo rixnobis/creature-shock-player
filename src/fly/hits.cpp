@@ -11,8 +11,6 @@
 namespace fly {
 
 namespace {
-FLY_VAR(Pool, colliderPool, 0x76a60);
-FLY_VAR(Ptr<Node>, colliderLists, 0xe208c);  // the first of four
 FLY_VAR(Fn, shapeTests, 0x76a74);            // [kind of a][kind of b], four each
 FLY_VAR(WallHit, wallHit, 0xe649c);          // what touchesWalls found
 
@@ -21,15 +19,13 @@ Collider* after(const Collider* c) { return reinterpret_cast<Collider*>(c->node.
 
 i32& axisOf(Vec& v, int i) { return (&v.x)[i]; }
 i32 dot(const Vec& a, const Vec& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-i32 squareRoot(u32 v) { return call<i32>(Fn{0x23f22}, v); }
-void normalize(Vec* v) { call(Fn{0x28dc4}, v, v); }
 
 Vec placeOf(Collider* c) {
     Object* o = c->object;
     Vec v = o->world;
     if (c->offset.x || c->offset.y || c->offset.z) {
         Local<Vec> turned;
-        call(Fn{0x29669}, &c->offset, turned.get(), call<Matrix*>(Fn{0x2816d}, o));
+        turn(&c->offset, turned.get(), worldMatrix(o));
         v.x += turned->x;
         v.y += turned->y;
         v.z += turned->z;
@@ -40,7 +36,7 @@ Vec placeOf(Collider* c) {
 // The offset from a to b along the axes of a.
 Vec offsetInA(Contact* c, Matrix* m) {
     Local<Vec> v;
-    call(Fn{0x295a8}, &c->offset, v.get(), m);
+    turnBack(&c->offset, v.get(), m);
     return *v;
 }
 
@@ -154,7 +150,7 @@ bool testPair(Collider* a, i32 listA, Collider* b, i32 listB) {
     if (beyond(offset.x) || beyond(offset.y) || beyond(offset.z)) return false;
     const u32 squared = dot(offset, offset);
     if (reach * reach < squared) return false;
-    call(Fn{0x28dc4}, &offset, &c->normal);
+    normalize(&offset, &c->normal);
     // Meant to be reach - distance. The square root overwrites the register that holds the reach, and what comes out is
     // the distance itself, less 2 when it is odd: spheres push each other harder the less they overlap.
     const i32 distance = squareRoot(squared);
@@ -172,7 +168,7 @@ bool touchesAlways(Contact*) { return true; }
 bool touchesBox(Contact* c) {
     const Box* box = static_cast<Box*>(c->a.collider->shape.get());
     const i32 radius = c->b.collider->radius;
-    Vec at = offsetInA(c, call<Matrix*>(Fn{0x2816d}, c->a.object));
+    Vec at = offsetInA(c, worldMatrix(c->a.object));
 
     i32 outside[3];  // distances from the sides of the box, only those above 0
     int count = 0;
@@ -192,7 +188,7 @@ bool touchesBox(Contact* c) {
 bool touchesCylinder(Contact* c) {
     const Cylinder* shape = static_cast<Cylinder*>(c->a.collider->shape.get());
     const i32 radius = c->b.collider->radius;
-    Matrix* m = call<Matrix*>(Fn{0x2816d}, c->a.object);
+    Matrix* m = worldMatrix(c->a.object);
     Vec at = offsetInA(c, m);
     const i32 reach = shape->radius + radius;
     Local<Vec> normal;
@@ -206,7 +202,7 @@ bool touchesCylinder(Contact* c) {
         if (shape->radius < 0) {
             if (reach * reach > squared) return false;
             *normal = {-across.x, -across.y, -across.z};
-            normalize(normal.get());
+            normalize(normal.get(), normal.get());
             depth = squareRoot(squared) - reach;
         } else {
             if (reach * reach < squared || along + radius < shape->from || along - radius > shape->to) return false;
@@ -219,12 +215,12 @@ bool touchesCylinder(Contact* c) {
                 depth = shape->to + radius - along;
             } else {
                 *normal = across;
-                normalize(normal.get());
+                normalize(normal.get(), normal.get());
                 depth = squareRoot(squared) - reach;
             }
         }
     }
-    call(Fn{0x29669}, normal.get(), &c->normal, m);
+    turn(normal.get(), &c->normal, m);
     c->depth = depth;
     return true;
 }
@@ -267,7 +263,7 @@ void applyWallHit(Collider* c, WallHit* hit) {
     *change = {n.x * towards >> 13, n.y * towards >> 13, n.z * towards >> 13};
     Vec* speed = &m->speed;
     if (m->flags & 0x20) {
-        call(Fn{0x295a8}, change.get(), change.get(), call<Matrix*>(Fn{0x2816d}, o));
+        turnBack(change.get(), change.get(), worldMatrix(o));
         speed = &m->ownSpeed;
     }
     speed->x -= change->x;

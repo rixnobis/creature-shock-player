@@ -4,7 +4,7 @@ BUILD ?= Release
 PACKAGES := sdl3
 IMGUI_DIR := third_party/imgui
 
-SRCS := $(wildcard src/*.cpp)
+SRCS := $(wildcard src/*.cpp) $(wildcard src/fly/*.cpp)
 SRCS += $(IMGUI_DIR)/imgui.cpp
 SRCS += $(IMGUI_DIR)/imgui_demo.cpp
 SRCS += $(IMGUI_DIR)/imgui_draw.cpp
@@ -33,6 +33,9 @@ LDFLAGS += -g
 CPPFLAGS += $(OPT_$(BUILD))
 CPPFLAGS += $(shell $(PKG_CONFIG) --cflags $(PACKAGES))
 LDLIBS += $(shell $(PKG_CONFIG) --libs $(PACKAGES))
+
+# The flying missions count on numbers wrapping around, and look at the game's memory as whatever it holds.
+objs/$(BUILD)/src/fly/%.o: CPPFLAGS += -fwrapv -fno-strict-aliasing
 
 OBJS := $(patsubst %.cpp,objs/$(BUILD)/%.o,$(SRCS)) objs/$(BUILD)/third_party/Nuked-OPL3/opl3.o
 

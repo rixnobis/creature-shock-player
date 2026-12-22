@@ -1,4 +1,4 @@
-FLY_STACK(0x34458, Behaviour*, makeStrand, struct Net* net, Behaviour* from, Behaviour* to)
+FLY_STACK(0x34458, Behaviour*, makeStrand, Behaviour* net, Behaviour* from, Behaviour* to)
 FLY(0x3462e, void, stepStrand, struct Strand* strand)
 FLY(0x34a2e, Behaviour*, spawnIris)
 FLY_STACK(0x34aea, Behaviour*, makeIris, const Vec* pos, i32 pitch, i32 yaw, i32 speed, i32 brakeDistance)

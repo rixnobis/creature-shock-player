@@ -1,5 +1,7 @@
 #include "story.h"
 
+#include "flight.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
@@ -94,16 +96,16 @@ void Story::mission(int now) {
         if (save) save();
         now++;
     };
-    if (now == 1) {
-        reel(2);
-        if (!fly(0)) return ending(1);
-        reached(1);
-    }
     auto fly = [&](int stage) {
         if (flightAvailable(program_, host_.data)) return runFlight(host_, program_, stage, set_.difficulty);
         SDL_Log("flying mission %d: files missing", stage + 1);
         return true;
     };
+    if (now == 1) {
+        reel(2);
+        if (!fly(0)) return ending(1);
+        reached(1);
+    }
     LevelStats stats;
     auto walk = [&](int n) {
         LevelRun run(host_, program_, set_.difficulty, n);

@@ -10,6 +10,8 @@ namespace {
 Machine* machine = nullptr;
 u8 shown[768];
 i32 mouseX = 160, mouseY = 100;
+constexpr u32 ClockRate = 1193180;  // of the timer of a PC
+u32 clock = ClockRate;
 
 // A store for what lives as long as the mission. Its records are given back all at once.
 FLY_VAR(u32, scratchSize, 0x7492c);
@@ -56,6 +58,18 @@ i32 readMouse(i32* x, i32* y) {
 void placeMouse(i32 x, i32 y) {
     mouseX = x;
     mouseY = y;
+}
+
+// The missions measure how long a frame takes, and move everything by that. Here a frame always takes 1/30 s: the
+// player waits for the time to show it.
+void setTimerRate(i32) {}
+u32 readClock() { return clock; }
+void waitForFrame(i32) {}
+void showFrame(const u8*, u8*) { clock += ClockRate / 30; }
+
+// 0x13845. The first row and column are left out.
+void plot(i32 x, i32 y, u8 colour) {
+    if (x > 0 && x < 320 && y > 0 && y < 200) drawTarget[x + y * 320] = colour;
 }
 
 void readPalette(u8* rgb) { memcpy(rgb, shown, sizeof shown); }

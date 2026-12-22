@@ -4,27 +4,6 @@
 
 namespace fly {
 
-// A local variable with an address in the game's memory: a function that is called by address gets its pointers as
-// such addresses, and an ordinary local has none. The space lies above the heap and is used as a stack.
-inline u32 localTop = 0xe80000;
-template <class T>
-class Local {
-public:
-    Local() : address(localTop) {
-        localTop += (sizeof(T) + 15) & ~15u;
-        memset(get(), 0, sizeof(T));
-    }
-    ~Local() { localTop = address; }
-    Local(const Local&) = delete;
-    Local& operator=(const Local&) = delete;
-    T* get() const { return &at<T>(address); }
-    T* operator->() const { return get(); }
-    T& operator*() const { return *get(); }
-
-private:
-    u32 address;
-};
-
 // ---- Colliders ----
 
 // Collider::flags. The four lists are 0..3; the bits given for list 0 are shifted by the number of the list.
@@ -54,9 +33,6 @@ struct HitResult {
 };
 inline HitResult& resultOf(Collider* c) { return *reinterpret_cast<HitResult*>(c->unknown24); }
 
-struct Box {
-    i32 left, right, top, bottom, back, front;
-};
 struct Cylinder {
     u32 axis;    // 0 x, 1 y, 2 z
     i32 radius;  // below 0: a tube, one hits it from the inside
@@ -111,7 +87,7 @@ struct Weapon {
     Vec muzzle;  // relative to the shooter
     Vec angle;
     i32 speed;
-    i32 unknown20;
+    i32 interval;  // 0x20, between two shots, for those who shoot by it
     i32 spread;
     Fn make;  // makeSpriteShot, makeModelShot ...
     Ptr<Projectile> projectile;
@@ -144,12 +120,5 @@ struct Wreck : Behaviour {  // unknown18 counts the explosions that are still to
     Ptr<Blast> next;
 };
 static_assert(sizeof(Wreck) == 0x38);
-
-struct [[gnu::packed]] Asset {  // of the list of what a stage needs
-    enum : u8 { Sprite = 4, Texture = 5, Model = 6 };
-    u8 kind;
-    u32 def;
-};
-static_assert(sizeof(Asset) == 5);
 
 }  // namespace fly

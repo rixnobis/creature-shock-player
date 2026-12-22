@@ -1,35 +1,11 @@
 // The enemies of the first mission's first half, its backdrop, and the player's missiles.
 #pragma once
-#include "functions.h"
+#include "hits.h"
+#include "pilot.h"
 
 namespace fly::foes1a {
 
-// A behaviour that chases a point keeps this for 0x26bd7.
-struct Homing {
-    u32 flags;     // 1 = has been close to the goal
-    Vec goal;      // 0x4
-    i32 distance;  // 0x10
-};
-struct Steering {  // how fast and how far something may turn; a constant of the program
-    i32 limits[10];
-};
-
-struct Gun {  // a constant of the program, 0x3d484 fires it
-    u32 flags;
-    Vec muzzle;
-    Vec angle;
-    i32 speed;
-    i32 interval;  // 0x20
-    i32 spread;
-    Fn shot;
-    Ptr<void> shotData;
-};
-static_assert(sizeof(Gun) == 0x30);
-
-struct Pilot : Behaviour {  // the ship's behaviour, as far as a missile looks into it
-    i32 unknown30[14];
-    Ptr<Track> track;  // 0x68, the piece of the canyon it is in
-};
+using Gun = Weapon;
 
 struct Missile : Behaviour {
     Ptr<Object> shooter;
@@ -38,14 +14,14 @@ struct Missile : Behaviour {
 };
 static_assert(sizeof(Missile) == 0x3c);
 
-struct Backdrop : Behaviour {  // Saturn and the like: far away, drawn by 0x2cbaf
+struct FarObject : Behaviour {  // Saturn and the like: far away, drawn by 0x2cbaf
     Vec place;
     i32 distance;  // 0x3c, it moves by 1 / distance of what the ship does
     i32 twiceDistance;
     i32 size;
     i32 sizeRatio;
 };
-static_assert(sizeof(Backdrop) == 0x4c);
+static_assert(sizeof(FarObject) == 0x4c);
 
 struct Asteroid : Behaviour {
     Ptr<Collider> rock;  // 0x30, takes shots; the object's own collider hurts the ship
@@ -53,7 +29,7 @@ struct Asteroid : Behaviour {
 static_assert(sizeof(Asteroid) == 0x34);
 
 struct Kamikaze : Behaviour {
-    Homing homing;
+    Target homing;
     i32 unused[5];
 };
 static_assert(sizeof(Kamikaze) == 0x58);
@@ -81,7 +57,7 @@ struct MantaGun : Behaviour {  // hangs below a manta, then fights by itself
 static_assert(sizeof(MantaGun) == 0x3c);
 
 struct Antibody : Behaviour {
-    Homing homing;
+    Target homing;
     i32 unused[5];
 };
 static_assert(sizeof(Antibody) == 0x58);

@@ -28,12 +28,6 @@ struct Camera : Behaviour {
 };
 static_assert(sizeof(Camera) == 0x6c);
 
-// What the pilot at the controls is made of, as far as moving the ship needs it.
-struct Pilot : Behaviour {
-    i32 unknown30[3];
-    Ptr<Behaviour> controls;  // 0x3c, turns controlBits into turns; 0x31436 clears the word at 0x3c in it
-};
-
 // The sound effects, loaded by 0x25104.
 FLY_VAR(Ptr<u8>, enemyLaserSound, 0xc0da4);
 FLY_VAR(Ptr<u8>, laserSound, 0xc0da8);
@@ -137,9 +131,68 @@ FLY_VAR(u8, cameraLevel, 0xc0f04);  // looks straight ahead: no rotation needed
 
 // The three lists of objects.
 FLY_VAR(Ptr<Node>, objects, 0xd7050);
-FLY_VAR(Ptr<Node>, objects2, 0xd7054);
-FLY_VAR(Ptr<Node>, objects3, 0xd2b70);
+FLY_VAR(Ptr<Node>, farObjects, 0xd7054);
+FLY_VAR(Ptr<Node>, cameraSpaceObjects, 0xd2b70);
 FLY_VAR(Ptr<Node>, sightings, 0xd2b48);
-FLY_VAR(Ptr<Matrix>, steeringMatrix, 0xd2b44);
+FLY_VAR(Ptr<Matrix>, objectMatrix, 0xd2b44);
+
+struct Point {  // on screen
+    i32 x, y;
+};
+// A corner of a model in camera space.
+struct ModelPoint {
+    Vec at;
+    i32 used;  // 0: no visible quad needs it, negative: end of the array
+};
+struct ScreenVertex {
+    enum State { Unused = 1, Behind = 2, Visible = 4 };
+    i32 x, y;
+    i32 state;
+};
+
+struct ShortAngle {
+    i16 x, y, z;
+};
+struct Spawn {  // something that waits in a piece of the canyon
+    u16 kind;
+    i16 x, y, z;  // from the piece's position
+    ShortAngle angle;
+};
+static_assert(sizeof(Spawn) == 14);
+
+#pragma pack(push, 1)
+struct Asset {  // in lists of what a mission or a wave needs from disk. The first entry of a list says nothing
+    enum : u8 { End = 0, Sprite = 4, Texture = 5, Model = 6 };
+    u8 kind;
+    Ptr<void> what;
+    template <class T>
+    T* as() const { return reinterpret_cast<T*>(what.get()); }
+};
+#pragma pack(pop)
+static_assert(sizeof(Asset) == 5);
+
+struct Picture {  // a full background, out of a .BKL file
+    u16 w, h;
+    Ptr<u8> pixels;
+};
+
+// A box around an object, for collisions.
+struct Box {
+    i32 left, right, top, bottom, back, front;
+};
+
+// A place on the way of something that flies through the canyon.
+struct Waypoint {
+    Node node;
+    u32 kind;
+    Vec pos;
+};
+static_assert(sizeof(Waypoint) == 0x18);
+
+FLY_VAR(Pool, colliderPool, 0x76a60);
+FLY_VAR(Ptr<Node>, colliderLists, 0xe208c);  // the first of four
+FLY_VAR(Pool, waypointPool, 0x7ade0);
+FLY_VAR(SpriteDef, explosionSprite, 0xb1f0c);
+FLY_VAR(ModelDef, sparkModel, 0xb20f8);
 
 }  // namespace fly

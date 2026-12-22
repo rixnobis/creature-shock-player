@@ -7,6 +7,7 @@
 #include <mutex>
 #include <string>
 
+#include "flight.h"
 #include "imgui.h"
 #include "map.h"
 #include "robot.h"
@@ -31,6 +32,7 @@ void usage(const char* self) {
                  "  --mission <1-5>        the story from there on\n"
                  "  --play <1-3> [node]    walk a level, from a place given in hex\n"
                  "  --shoot <500-508>      one light-gun scene\n"
+                 "  --fly <1-2>            a flying mission: space, canyon\n"
                  "  --seg <1-3> <number>   one video of a level\n"
                  "  --standalone <file>    one video file, such as INTRO/INT0_0.AVS\n"
                  "  --screen <name>        title, missions, options, credits, stats1-3, briefing1, briefing2\n"
@@ -202,6 +204,12 @@ class Player {
             throw;
         }
         level = nullptr;
+    }
+
+    void playFlight(int stage) {
+        if (!flightAvailable(program, data)) return;
+        bool won = runFlight(host, program, stage, settings.difficulty);
+        std::printf("flying mission %d: %s after %d s\n", stage + 1, won ? "won" : "lost", (int)(host.time() / 1000));
     }
 
     void playGallery(int stage) {
@@ -401,6 +409,11 @@ class Player {
             ImGui::Combo("Light-gun scene", &gallery_, "500\000501\000502\000503\000504 (never used)\000505\000506\000507\000508\0");
             ImGui::SameLine();
             if (ImGui::Button("Shoot")) job_ = [this] { playGallery(gallery_); };
+            ImGui::TextUnformatted("Flying missions");
+            ImGui::SameLine();
+            if (ImGui::Button("Space")) job_ = [this] { playFlight(0); };
+            ImGui::SameLine();
+            if (ImGui::Button("Canyon")) job_ = [this] { playFlight(1); };
             ImGui::InputInt("Video", &segment_);
             ImGui::SameLine();
             if (ImGui::Button("Show")) job_ = [this] { playSegment(level_, segment_); };
@@ -496,7 +509,7 @@ int run(int argc, char** argv) {
             robotFile = next();
         } else if (a == "--playthrough" || a == "--files" || a == "--selftest") {
             action = a;
-        } else if (a == "--mission" || a == "--dump" || a == "--shoot") {
+        } else if (a == "--mission" || a == "--dump" || a == "--shoot" || a == "--fly") {
             action = a;
             number = std::atoi(next().c_str());
         } else if (a == "--play") {
@@ -573,6 +586,7 @@ int run(int argc, char** argv) {
         else if (action == "--mission") p->story.mission(number);
         else if (action == "--play") p->playLevel(number, node);
         else if (action == "--shoot") p->playGallery(number - 500);
+        else if (action == "--fly") p->playFlight(std::clamp(number, 1, 2) - 1);
         else if (action == "--seg") p->playSegment(number, (int)node);
         else if (action == "--standalone") p->story.video(arg);
         else if (action == "--screen" && !p->playScreen(arg)) usage(argv[0]);

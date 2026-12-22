@@ -1,5 +1,6 @@
 // The canyon of the second mission: a net of pieces that branches and joins again, each with a model of its walls and
 // a list of what waits in it.
+#include "pilot.h"
 #include "stage.h"
 
 #include <algorithm>
@@ -8,9 +9,9 @@
 namespace fly {
 namespace {
 
-FLY_VAR(CanyonPiece, firstPiece, 0x8a1ae);
+FLY_VAR(Track, firstPiece, 0x8a1ae);
 constexpr i32 PieceCount = 465;
-std::span<CanyonPiece> allPieces() { return {&firstPiece, PieceCount}; }
+std::span<Track> allPieces() { return {&firstPiece, PieceCount}; }
 
 enum PieceFlags : u8 { HasSpawns = 0x10, SpawnsStarted = 0x20 };
 
@@ -23,27 +24,27 @@ FLY_VAR(Object, shownPieces, 0x10c998);
 FLY_VAR(u32, shownCount, 0x10d078);
 constexpr u32 PieceObjectFlags = 0x900002;
 
-constexpr Fn DrawModel{0x2d39e}, StepScenery{0x36b92};
+constexpr Fn DrawModel = address::drawAsModel, StepScenery = address::stepObstacle;
 constexpr u32 PieceName = 0x717d0, SpawnName = 0x717d8;
 
 // How close to the walls the ship may come.
 constexpr i32 SideRoom = 640, HeightRoom = 256;
 constexpr i32 NearestReach = 32000;
 
-ModelDef* modelOf(const CanyonPiece* piece) { return reinterpret_cast<ModelDef*>(piece->shape.get()); }
+ModelDef* modelOf(const Track* piece) { return reinterpret_cast<ModelDef*>(piece->shape.get()); }
 
-Behaviour* spawnScenery(CanyonPiece* piece, Spawn* spawn, Ptr<Object>& list) {
+Behaviour* spawnScenery(Track* piece, Spawn* spawn, Ptr<Node>& list) {
     const SpawnKind& kind = (&spawnKinds)[spawn->kind];
     Vec place{piece->pos.x + spawn->x, piece->pos.y + spawn->y, piece->pos.z + spawn->z};
-    Object* object = call<Object*>(Fn{0x36bcb}, kind.flags & 2, &place, spawn->angle, kind.def);
-    link(listOf(list), &object->node);
+    Object* object = makeFixture(kind.flags & 2, &place, &spawn->angle, kind.def);
+    link(&list, &object->node);
 
-    Behaviour* behaviour = call<Behaviour*>(Fn{0x2677f}, StepScenery, u32(sizeof(Behaviour)), 0);
+    Behaviour* behaviour = newBehaviour(StepScenery, u32(sizeof(Behaviour)), 0);
     memcpy(behaviour->name, mem + SpawnName, 7);
     behaviour->object = object;
     object->behaviour = behaviour;
     object->flags |= 0x5000;
-    link(listOf(updateList), &behaviour->node);
+    link(&behaviours, &behaviour->node);
     return behaviour;
 }
 
@@ -53,8 +54,8 @@ bool loadBackdrop(Backdrop* backdrop) {
     Backdrop& b = *backdrop;
     if (!b.picture.pixels) {
         loadPicture(&b.picture, b.file);
-        b.width = b.picture.width;
-        b.height = b.picture.height;
+        b.width = b.picture.w;
+        b.height = b.picture.h;
         if (!b.picture.pixels) {
             b.ready = 0;
             return false;
@@ -90,7 +91,7 @@ void resetCanyonObjects() {
 }
 
 // Shows a piece and those that follow it, on both branches.
-void showPiecesFrom(CanyonPiece* piece, i32 depth) {
+void showPiecesFrom(Track* piece, i32 depth) {
     if (depth <= 0 || !piece) return;
     // When they run out, the original writes this one to address 0.
     if (shownCount < ShownMax) {
@@ -103,14 +104,14 @@ void showPiecesFrom(CanyonPiece* piece, i32 depth) {
         o.anim.model = model;
         o.anim.mesh.a = model->meshes.a;
     }
-    CanyonPiece* left = static_cast<CanyonPiece*>(piece->next[0].get());
-    CanyonPiece* right = static_cast<CanyonPiece*>(piece->next[1].get());
+    Track* left = static_cast<Track*>(piece->next[0].get());
+    Track* right = static_cast<Track*>(piece->next[1].get());
     if (left) showPiecesFrom(left, depth - 1);
     if (right && right != left) showPiecesFrom(right, depth - 1);
     if ((piece->flagBytes[0] & HasSpawns) && !(piece->flagBytes[0] & SpawnsStarted)) startSpawns(piece);
 }
 
-void showCanyon(CanyonPiece* piece) {
+void showCanyon(Track* piece) {
     shownCount = 0;
     showPiecesFrom(piece, ShownDepth);
     if (shownCount) {
@@ -124,8 +125,8 @@ void showCanyon(CanyonPiece* piece) {
 
 // Moves on to the next piece or back to the one before when a position has left this one. At a fork the side it is on
 // decides.
-bool followPiece(Ptr<CanyonPiece>* piece, const Vec* at) {
-    CanyonPiece* here = *piece;
+bool followPiece(Ptr<Track>* piece, const Vec* at) {
+    Track* here = *piece;
     if (!here) return false;
     const Ptr<Track>* ways;
     if (at->z > here->pos.z + here->shape->to)
@@ -139,13 +140,13 @@ bool followPiece(Ptr<CanyonPiece>* piece, const Vec* at) {
     return true;
 }
 
-CanyonPiece* nearestPiece(CanyonPiece*, const Vec* at, bool) {
-    CanyonPiece* nearest = nullptr;
+Track* nearestPiece(Track*, const Vec* at, bool) {
+    Track* nearest = nullptr;
     i32 shortest = 0x7fffffff;
-    for (CanyonPiece& piece : allPieces()) {
+    for (Track& piece : allPieces()) {
         i32 x = piece.pos.x - at->x, y = piece.pos.y - at->y, z = piece.pos.z - at->z;
         if ((z < 0 ? -z : z) >= NearestReach) continue;
-        i32 distance = call<i32>(Fn{0x23f22}, x * x + y * y + z * z);
+        i32 distance = squareRoot(x * x + y * y + z * z);
         if (distance < shortest) {
             nearest = &piece;
             shortest = distance;
@@ -156,17 +157,17 @@ CanyonPiece* nearestPiece(CanyonPiece*, const Vec* at, bool) {
 
 // Puts ship and camera into a piece of the canyon: `where` is that piece, or a position near it.
 void enterCanyon(void* where, bool isPiece, Object* ship, Object* camera) {
-    CanyonShip* pilot = static_cast<CanyonShip*>(ship->behaviour.get());
-    CanyonCamera* follower = static_cast<CanyonCamera*>(camera->behaviour.get());
-    CanyonPiece* piece = isPiece ? static_cast<CanyonPiece*>(where)
+    Player* pilot = static_cast<Player*>(ship->behaviour.get());
+    Camera* follower = static_cast<Camera*>(camera->behaviour.get());
+    Track* piece = isPiece ? static_cast<Track*>(where)
                                  : nearestPiece(canyonStart, static_cast<const Vec*>(where), true);
     const Vec place = piece->pos;
-    pilot->piece = piece;
+    pilot->track = piece;
     camera->world = camera->pos = place;
     ship->world = ship->pos = place;
-    pilot->path = 8;
-    follower->piece = piece;
-    follower->from = follower->to = place;
+    pilot->trackFlags = Player::NewTrack;
+    follower->track = piece;
+    follower->middle = follower->nextMiddle = place;
 
     const TrackShape& shape = *piece->shape;
     scenery->view->halfWidth = std::min(-shape.left, shape.right) - SideRoom;
@@ -175,7 +176,7 @@ void enterCanyon(void* where, bool isPiece, Object* ship, Object* camera) {
 
 // ---- What waits in the canyon ----
 
-void startSpawns(CanyonPiece* piece) {
+void startSpawns(Track* piece) {
     for (Spawn& spawn : std::span(piece->spawns.get(), piece->spawnCount)) {
         Fn start = (&spawnKinds)[spawn.kind].start;
         if (start) call(start, piece, &spawn);
@@ -184,17 +185,17 @@ void startSpawns(CanyonPiece* piece) {
 }
 
 void resetSpawns() {
-    for (CanyonPiece& piece : allPieces()) piece.flagBytes[0] &= ~SpawnsStarted;
+    for (Track& piece : allPieces()) piece.flagBytes[0] &= ~SpawnsStarted;
 }
 
-Spawn* findSpawn(CanyonPiece* piece, i32 kind) {
+Spawn* findSpawn(Track* piece, i32 kind) {
     for (Spawn& spawn : std::span(piece->spawns.get(), piece->spawnCount))
         if (spawn.kind == kind) return &spawn;
     return nullptr;
 }
 
 // Scenery that only stands there. No kind in the table uses these two.
-Behaviour* spawnNear(CanyonPiece* piece, Spawn* spawn) { return spawnScenery(piece, spawn, nearObjects); }
-Behaviour* spawnFar(CanyonPiece* piece, Spawn* spawn) { return spawnScenery(piece, spawn, farObjects); }
+Behaviour* spawnNear(Track* piece, Spawn* spawn) { return spawnScenery(piece, spawn, objects); }
+Behaviour* spawnFar(Track* piece, Spawn* spawn) { return spawnScenery(piece, spawn, farObjects); }
 
 }  // namespace fly
