@@ -129,10 +129,11 @@ void drawAsOverlay(Object* o, Vec* pos) {
 
 void drawAsDistantSprite(Object* o, Vec* pos) {
     Cel* cel = o->anim.cel;
-    const auto* owner = static_cast<DistantBehaviour*>(o->behaviour.get());
+    const auto* owner = static_cast<FarObject*>(o->behaviour.get());
     // Halved while it is turned, to stay within 32 bits.
-    auto fromCamera = [&](i32 at, i32 camera) { return (at - camera / owner->slowness) >> 1; };
-    Vec view{fromCamera(owner->at.x, camera.x), fromCamera(owner->at.y, camera.y), fromCamera(owner->at.z, camera.z)};
+    auto fromCamera = [&](i32 at, i32 camera) { return (at - camera / owner->distance) >> 1; };
+    const Vec& at = owner->place;
+    Vec view{fromCamera(at.x, camera.x), fromCamera(at.y, camera.y), fromCamera(at.z, camera.z)};
     turnBack(&view, &view, &cameraMatrix);
     view = {view.x << 1, view.y << 1, view.z << 1};
     Point screen;

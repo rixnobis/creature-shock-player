@@ -50,31 +50,6 @@ struct DrawList {
 // Drawn in the order distant, models and sprites (merged by depth), overlay. A model may ask for any of them.
 enum DrawLayer { ModelLayer, SpriteLayer, DistantLayer, OverlayLayer };
 
-// A list of planes that bounds a model for hits. `quad` holds the number of a quad until preparePlanes().
-#pragma pack(push, 1)
-struct BoundPlane {
-    u8 kind;  // 0 ends the list
-    union {
-        i32 quad;
-        struct {
-            Vec normal;
-            i32 d;
-        };
-    };
-};
-#pragma pack(pop)
-static_assert(sizeof(BoundPlane) == 0x11);
-struct BoundShape {
-    Ptr<BoundPlane> planes;
-    Ptr<ModelDef> model;
-};
-
-
-// The owner of a sprite that hangs far away and moves less than the camera does.
-struct DistantBehaviour : Behaviour {
-    Vec at;         // 0x30
-    i32 slowness;   // 0x3c, the camera counts for 1 / slowness
-};
 
 constexpr i32 Degree = 0xb6;  // angles have 16 bits a turn
 

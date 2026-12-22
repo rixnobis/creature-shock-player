@@ -74,12 +74,6 @@ static_assert(sizeof(PatternRow) == 0x38);
 
 // ---- The canyon ----
 
-struct SpawnKind {
-    u32 flags;  // 1 model, 2 sprite
-    Ptr<void> def;
-    i32 unknown8;
-    Fn start;
-};
 
 FLY_VAR(Ptr<Track>, canyonStart, 0x8ee20);
 FLY_VAR(Ptr<Object>, canyonObjects, 0x10d07c);  // the pieces in view

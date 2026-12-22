@@ -10,14 +10,6 @@ namespace fly {
 #endif
 #pragma pack(push, 1)
 
-struct FoeKind {
-    u8 flags;  // 1 model, 2 sprite
-    u8 unknown1[3];
-    Ptr<void> def;
-    i32 unknown8;
-    Fn make;
-};
-static_assert(sizeof(FoeKind) == 16);
 
 // What is needed to fly to a point: setTarget() sets the point, `steer` turns the object a bit towards it.
 struct Course {

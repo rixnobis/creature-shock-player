@@ -159,6 +159,13 @@ struct Spawn {  // something that waits in a piece of the canyon
     ShortAngle angle;
 };
 static_assert(sizeof(Spawn) == 14);
+struct SpawnKind {
+    u32 flags;  // 1 model, 2 sprite
+    Ptr<void> def;
+    i32 unknown8;
+    Fn start;  // makes it; may be 0
+};
+static_assert(sizeof(SpawnKind) == 16);
 
 #pragma pack(push, 1)
 struct Asset {  // in lists of what a mission or a wave needs from disk. The first entry of a list says nothing
@@ -174,6 +181,35 @@ static_assert(sizeof(Asset) == 5);
 struct Picture {  // a full background, out of a .BKL file
     u16 w, h;
     Ptr<u8> pixels;
+};
+
+// The owner of a sprite that hangs far away, Saturn for one, and moves less than the ship does: drawAsDistantSprite().
+struct FarObject : Behaviour {
+    Vec place;
+    i32 distance;  // 0x3c, it moves by 1 / distance of what the ship does
+    i32 twiceDistance;
+    i32 size;
+    i32 sizeRatio;
+};
+static_assert(sizeof(FarObject) == 0x4c);
+
+// The walls of a model that can be hit, a piece of the canyon for one: groups of planes, a 0 after the last. The kind
+// of a group's first plane tells how many planes it has and how they combine: 1 to 4, that many planes and solid behind
+// any of them; 5, 6, 7: two, three, four planes and solid behind all of them.
+#pragma pack(push, 1)
+struct WallPlane {
+    u8 kind;
+    union {
+        i32 quad;  // until preparePlanes(): the number of the quad that has this normal and this d
+        Vec normal;
+    };
+    i32 d;
+};
+#pragma pack(pop)
+static_assert(sizeof(WallPlane) == 17);
+struct BoundShape {
+    Ptr<WallPlane> planes;
+    Ptr<ModelDef> model;
 };
 
 // A box around an object, for collisions.

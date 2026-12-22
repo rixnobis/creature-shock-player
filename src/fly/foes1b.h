@@ -119,14 +119,6 @@ inline void cyclePictures(Ptr<TextureSet>* pictures, Ptr<TextureSet>* target, i3
 
 // ---- First mission ----
 
-// A strand of a net, stretched between two of its knots.
-struct Strand : Behaviour {
-    Ptr<foes1a::Fishnet> net;
-    Ptr<Behaviour> from, to;  // 0x34
-    i32 distance;             // 0x3c, between the two knots
-    i32 reach;                // 0x40
-};
-static_assert(sizeof(Strand) == 0x44);
 
 struct Iris : Behaviour {
     i32 brakeDistance;

@@ -17,7 +17,7 @@ Behaviour* fireMissile(Behaviour* shooter) { return launchMissile(shooter, &at<V
 
 Behaviour* launchMissile(Behaviour* shooter, Vec* muzzle) {
     playEffect(4);  // its sound
-    Missile* m = create<Missile>(address::stepMissile, 0x7169b, 0x8000);
+    Shot* m = create<Shot>(address::stepMissile, 0x7169b, 0x8000);
     Object* o = m->object;
     m->shooter = shooter->object;
     m->time = now + MissileLife;
@@ -47,7 +47,7 @@ Behaviour* launchMissile(Behaviour* shooter, Vec* muzzle) {
 }
 
 void stepMissile(Behaviour* b) {
-    Missile* m = static_cast<Missile*>(b);
+    Shot* m = static_cast<Shot*>(b);
     Object* o = m->object;
     Ptr<Collider> c = o->colliders;
     if (m->walls) {

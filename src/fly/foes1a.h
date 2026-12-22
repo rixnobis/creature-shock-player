@@ -1,27 +1,12 @@
-// The enemies of the first mission's first half, its backdrop, and the player's missiles.
+// The records of the first mission's simpler enemies and of its fishermen.
 #pragma once
 #include "hits.h"
 #include "pilot.h"
 
-namespace fly::foes1a {
+namespace fly {
 
 using Gun = Weapon;
 
-struct Missile : Behaviour {
-    Ptr<Object> shooter;
-    Ptr<Track> track;     // 0x34, second mission only
-    Ptr<Collider> walls;  // 0x38, meets the canyon; its shape is `track`
-};
-static_assert(sizeof(Missile) == 0x3c);
-
-struct FarObject : Behaviour {  // Saturn and the like: far away, drawn by drawAsDistantSprite()
-    Vec place;
-    i32 distance;  // 0x3c, it moves by 1 / distance of what the ship does
-    i32 twiceDistance;
-    i32 size;
-    i32 sizeRatio;
-};
-static_assert(sizeof(FarObject) == 0x4c);
 
 struct Asteroid : Behaviour {
     Ptr<Collider> rock;  // 0x30, takes shots; the object's own collider hurts the ship
@@ -80,11 +65,14 @@ struct Fisherman : Behaviour {
 };
 static_assert(sizeof(Fisherman) == 0x48);
 
-struct NetStrand : Behaviour {  // the start of a strand's record; it is a child of the man at its first end
+struct Strand : Behaviour {  // stretched between two men, a child of the one at its first end
     Ptr<Fishnet> net;
-    Ptr<Fisherman> from, to;
+    Ptr<Behaviour> from, to;  // 0x34
+    i32 distance;             // 0x3c, between the two men
+    i32 reach;                // 0x40
     bool isTied() const { return unknown18 != 0; }  // has reached the other man
 };
+static_assert(sizeof(Strand) == 0x44);
 
 // What behaviours tell each other: bits of Behaviour::flags. The receiver clears them.
 enum Signal : u32 {
@@ -93,4 +81,4 @@ enum Signal : u32 {
     StrandTorn = 0x400,  // a man: one of his strands has been shot or stretched too far
 };
 
-}  // namespace fly::foes1a
+}  // namespace fly
