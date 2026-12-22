@@ -7,3 +7,6 @@
 [submodule "third_party/Nuked-OPL3"]
 	path = third_party/Nuked-OPL3
 	url = https://github.com/nukeykt/Nuked-OPL3
+[submodule "third_party/TinySoundFont"]
+	path = third_party/TinySoundFont
+	url = https://github.com/schellingb/TinySoundFont

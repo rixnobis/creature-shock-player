@@ -13,7 +13,8 @@ struct Settings {
     int checkpoint = 0;  // missions finished so far, 0-4
     int sound = 15, music = 15;
     int language = 0;  // BRIEF/BRIEF.000 to .005; French is 1 and German 2, and these two are also spoken
-    bool ultraSound = false;
+    MusicDevice device = MusicDevice::SoundBlaster;
+    std::string soundFont;
     bool squarePixels = false;
     int map = 0;  // LevelMap::Mode
     std::vector<std::string> folders;  // where the game files are

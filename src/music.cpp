@@ -445,11 +445,22 @@ std::unique_ptr<MusicSynth> makePatchSynth(const GameData& d) {
 
 // ---- the sequencer ----
 
-void Music::setDevice(MusicDevice dev) {
-    if (synth_ && dev == device_) return;
+void Music::setDevice(MusicDevice dev, const std::string& font) {
+    if (synth_ && dev == device_ && (dev != MusicDevice::SoundFont || font == font_)) return;
     device_ = dev;
+    font_ = font;
     synth_.reset();
+    makeSynth();
     if (on_) start(name_);
+}
+
+void Music::makeSynth() {
+    if (synth_) return;
+    if (device_ == MusicDevice::UltraSound) synth_ = makePatchSynth(data_);
+    if (device_ == MusicDevice::SoundFont) synth_ = makeFontSynth(font_);
+    if (synth_) return;
+    device_ = MusicDevice::SoundBlaster;
+    synth_ = makeFmSynth();
 }
 
 void Music::play(const std::string& name) {
@@ -471,11 +482,7 @@ void Music::start(std::string name) {
     fade_ = 1;
     name_ = name;
     next_.clear();
-    if (!synth_ && device_ == MusicDevice::UltraSound) synth_ = makePatchSynth(data_);
-    if (!synth_) {
-        device_ = MusicDevice::SoundBlaster;
-        synth_ = makeFmSynth();
-    }
+    makeSynth();
     synth_->reset();
     if (device_ == MusicDevice::SoundBlaster) {
         if (!data_.load("VOC/" + name + ".SBP", song_) || song_.size() < 40) return;

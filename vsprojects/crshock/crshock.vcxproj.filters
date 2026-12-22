@@ -101,6 +101,9 @@
     <ClCompile Include="..\..\src\shoot.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\src\soundfont.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\src\story.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

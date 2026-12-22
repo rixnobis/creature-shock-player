@@ -29,7 +29,7 @@ class Audio {
 
     void playMusic(const std::string& name);
     void stopMusic();
-    void setMusicDevice(MusicDevice d);
+    void setMusicDevice(MusicDevice d, const std::string& font = {});
     MusicDevice musicDevice() const { return music_.device(); }
     std::string musicName();
     void playCd(int disc, int track);
