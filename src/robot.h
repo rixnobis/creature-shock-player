@@ -50,6 +50,11 @@ class AutoRobot : public Robot {
     int frames_, frame_ = 0;
     Recorder* recorder_;
     std::map<std::pair<uint32_t, uint32_t>, int> taken_;
+    // The choice for the place the player is getting to; made once each time.
+    uint32_t at_ = 0xffffffff;
+    int fightVideo_ = -1, fightVideos_ = 0;
+    int seen_ = 0, x_ = 0, y_ = 0;
+    bool chosen_ = false;
     void walk(LevelRun& l, Mouse& m);
 };
 

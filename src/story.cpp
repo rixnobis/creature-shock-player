@@ -130,7 +130,7 @@ void Story::mission(int now) {
     }
 }
 
-bool Story::video(const std::string& name) {
+bool Story::video(const std::string& name, bool silent) {
     std::shared_ptr<DataFile> f = host_.data.open(name);
     Fmv v;
     static uint8_t half = 0;
@@ -140,7 +140,7 @@ bool Story::video(const std::string& name) {
     host_.audio.beginVideo();
     bool end = false, next = false;
     while (!end && !next && v.step(host_.scr)) {
-        if (!ownVoice_) host_.audio.queueVideo(v.sound());
+        if (!silent) host_.audio.queueVideo(v.sound());
         host_.show();
         Mouse m = host_.clicked();
         end = host_.takeKey() || m.left;
@@ -154,30 +154,30 @@ bool Story::reel(int n) {
     const char* voices = set_.language == 1 ? "FRENCH/" : set_.language == 2 ? "GERMAN/" : nullptr;
     if (background && !voices) host_.audio.play(host_.audio.loadVoc(background), 1, true);
     host_.flushInput();
-    bool ended = false;
+    bool ended = false, translated = false;
     for (int i = 0; !ended; i++) {
         std::string name = "INT" + std::to_string(n) + "_" + std::to_string(i);
         if (!host_.data.exists("INTRO/" + name + ".AVS")) break;
-        if (ownVoice_) host_.audio.stopSounds();
-        ownVoice_ = false;
+        if (translated) host_.audio.stopSounds();
+        translated = false;
         if (voices)
             if (Sound voice = host_.audio.loadVoc(voices + name + ".VOC")) {
                 host_.audio.play(voice, 0);
-                ownVoice_ = true;
+                translated = true;
             }
-        ended = video("INTRO/" + name + ".AVS");
+        ended = video("INTRO/" + name + ".AVS", translated);
         if (ended) break;
         if (n == 2 && i == 9) briefing(1);
         if (n == 5 && i == 5) briefing(2);
         if (n == 9 && i == 11) host_.audio.stopSounds();
     }
-    ownVoice_ = false;
     host_.flushInput();
     host_.audio.stopSounds();
     return ended;
 }
 
 void Story::ending(int n) {
+    host_.flushInput();
     std::string pick = std::to_string(1 + host_.random() % 3);
     if (n == 1) video("INTRO/SPACE" + pick + ".AVS");
     if (n == 3) video("INTRO/VALLEY" + pick + ".AVS");
@@ -244,6 +244,7 @@ bool Story::openScreen(const std::string& picture, Image& back, Palette& pal) {
         if (!r.next(font_.back())) return false;
         font_.back().ax = 0;
     }
+    if (font_.size() <= CURSOR) return false;
     host_.flushInput();
     return true;
 }
@@ -429,7 +430,7 @@ void Story::briefing(int n) {
     host_.setRate(10);
     host_.flushInput();
     bool end = false;
-    for (int frame = 0, i = 0; !end && !host_.clicked().any() && !host_.takeKey(); frame++) {
+    for (int frame = 0, i = 0; !end && !host_.clicked().any(); frame++) {
         for (; !end && program_.at(script + (uint32_t)i * 20) <= frame; i++) {
             uint32_t row = script + (uint32_t)i * 20;
             int a = program_.at(row, 2), b = program_.at(row, 3), c = program_.at(row, 4);

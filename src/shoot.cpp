@@ -799,6 +799,7 @@ class Throwers : public Scene {
                     continue;
                 }
                 if (e.anim == Fall) {
+                    if (e.y < 130) host_.audio.play(level_.sounds.enemyShot, 5);
                     remove(e);
                     continue;
                 }

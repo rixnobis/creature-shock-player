@@ -125,7 +125,7 @@ bool loadAni(const GameData& d, const std::string& name, std::vector<Image>& out
         o += 8;
         if (!unpack(b, o, f.px, (size_t)f.w * f.h, base, true)) return false;
     }
-    return true;
+    return !out.empty();
 }
 
 bool loadBck(const GameData& d, const std::string& name, Image& out, int base) {
@@ -146,6 +146,7 @@ bool loadLbm(const GameData& d, const std::string& name, Image& out, Palette& pa
         o += 8;
         if (n > b.size() - o) n = (uint32_t)(b.size() - o);
         if (id == 0x424d4844) {  // BMHD
+            if (n < 11) return false;
             out.w = b[o] << 8 | b[o + 1];
             out.h = b[o + 2] << 8 | b[o + 3];
             packed = b[o + 10] == 1;

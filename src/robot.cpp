@@ -50,6 +50,13 @@ void AutoRobot::walk(LevelRun& l, Mouse& m) {
     };
     static constexpr Spot SPOTS[] = {{0x101, 200, 100}, {0x102, 5, 100},  {0x104, 310, 100}, {0x108, 120, 100},
                                      {0x110, 200, 100}, {0x120, 100, 4}, {0x140, 100, 195}};
+    bool again = l.node != at_ || l.frame < seen_;
+    at_ = l.node;
+    seen_ = l.frame;
+    if (!again && chosen_) {
+        m = {x_, y_, true, false};
+        return;
+    }
     const Spot* pick = nullptr;
     int fewest = 1 << 30;
     for (const Spot& s : SPOTS) {
@@ -59,20 +66,24 @@ void AutoRobot::walk(LevelRun& l, Mouse& m) {
             pick = &s;
         }
     }
+    chosen_ = pick != nullptr;
     if (!pick) return;
-    m.x = pick->x;
-    m.y = pick->y;
-    m.left = true;
+    m = {x_ = pick->x, y_ = pick->y, true, false};
     taken_[{l.node, pick->zone}]++;
 }
 
 void AutoRobot::frame(Host& host, Mouse& mouse, bool& bomb, bool& key) {
     if (recorder_) recorder_->frame(host);
-    if (++frame_ > frames_) throw Quit{};
     mouse = {};
     LevelRun* l = *level_;
+    if (++frame_ > frames_) {
+        if (l)
+            std::printf("stopped at %04x after %zu choices, %d shots, %d hits\n", l->node, taken_.size(),
+                        l->player.shots, l->player.hits);
+        throw Quit{};
+    }
     if (!l) {
-        key = frame_ % 20 == 0;
+        key = mouse.left = frame_ % 20 == 0;
         return;
     }
     if (!l->interactive) {
@@ -90,17 +101,21 @@ void AutoRobot::frame(Host& host, Mouse& mouse, bool& bomb, bool& key) {
     if (l->fight == 1) {
         for (const Fmv::Target& t : l->fmv.targets()) {
             if (!t.bits) continue;
+            int nearest = 1 << 30;
             for (int y = t.y; y < t.y + t.h; y++)
-                for (int x = t.x; x < t.x + t.w; x++)
-                    if (t.hit(x, y) && Graph::zoneAt(x, y, l->zones) == 0) {
-                        mouse.x = x;
-                        mouse.y = y;
-                        mouse.left = true;
-                        return;
-                    }
+                for (int x = t.x; x < t.x + t.w; x++) {
+                    int dx = x - t.x - t.w / 2, dy = y - t.y - t.h / 2, d = dx * dx + dy * dy;
+                    if (d >= nearest || !t.hit(x, y) || Graph::zoneAt(x, y, l->zones) != 0) continue;
+                    nearest = d;
+                    mouse = {x, y, true, false};
+                }
+            if (mouse.left) return;
         }
         mouse.right = l->player.ammo > 8;
-        if (!mouse.right || (l->frame & 1)) walk(*l, mouse);
+        // Turning away as a target falls loses the kill until the next hit, so most videos are left alone.
+        if (l->video != fightVideo_) fightVideos_++;
+        fightVideo_ = l->video;
+        if (fightVideos_ % 6 == 0) walk(*l, mouse);
         return;
     }
     if (l->player.health * 4 < l->player.maxHealth && l->player.bombs > 0) bomb = true;

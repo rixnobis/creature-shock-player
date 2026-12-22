@@ -104,6 +104,8 @@ Outcome LevelRun::run(uint32_t start) {
         if (leaving && countdown == 0) outcome = Outcome::OutOfTime;
     }
     elapsed_ = host.millis() - started_;
+    host.audio.stopMusic();
+    host.audio.stopSounds();
     return outcome;
 }
 
