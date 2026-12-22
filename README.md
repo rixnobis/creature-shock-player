@@ -45,10 +45,15 @@ then starts from the beginning. `--help` lists what can be started from the comm
 | Space, or middle button | smart bomb |
 | P | pause; also frees the mouse in the light-gun scenes, to reach the menus |
 | S, M | sound, music on and off |
+| Tab | map |
 | F11, Alt+Enter | full screen |
 
 In the story, the left button or any key ends the sequence and the right button goes to the next scene. In a
 level, the right button skips a scene that has no controls.
+
+The original has no map, and its levels are mazes: people drew their own on paper. The *Map* menu gives you
+paper and a pencil beside the picture, and keeps the drawings. It also has the answers, for those who want
+them: maps worked out from the game's files by [`tools/maps.py`](tools/maps.py).
 
 The *System* menu has the original's 4:3 picture or square pixels, the game in a window of its own, and a
 debug window that shows the state of the level.

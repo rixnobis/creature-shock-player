@@ -116,6 +116,9 @@ void Host::pump() {
                     case SDLK_M:
                         toggleMusic();
                         break;
+                    case SDLK_TAB:
+                        if (onTab) onTab();
+                        break;
                     case SDLK_LSHIFT:
                     case SDLK_RSHIFT:
                         break;
@@ -377,7 +380,7 @@ void Host::drawFrame(bool game) {
         }
         ImGui::End();
     } else {
-        fit(0, barHeight_, (float)ww / density, (float)wh / density - barHeight_);
+        fit(0, barHeight_, (float)ww / density * (1 - side_), (float)wh / density - barHeight_);
     }
 
     ImGui::Render();
@@ -394,6 +397,24 @@ void Host::drawFrame(bool game) {
         SDL_HideCursor();
     else
         SDL_ShowCursor();
+}
+
+void Host::setSide(float share) {
+    if (share == side_) return;
+    int w = 0, h = 0;
+    if (win_ && SDL_GetWindowSize(win_, &w, &h) &&
+        !(SDL_GetWindowFlags(win_) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED))) {
+        w = (int)((float)w * (1 - side_) / (1 - share) + 0.5f);
+        SDL_Rect screen;
+        int x = 0, y = 0;
+        if (SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(win_), &screen) && SDL_GetWindowPosition(win_, &x, &y)) {
+            w = std::min(w, screen.w);
+            if (x + w > screen.x + screen.w) SDL_SetWindowPosition(win_, screen.x + screen.w - w, y);
+        }
+        SDL_SetWindowSize(win_, w, h);
+        if (clock_ == 0) SDL_SetWindowPosition(win_, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);  // not shown yet
+    }
+    side_ = share;
 }
 
 void Host::reset() {
@@ -420,5 +441,6 @@ bool Host::savePicture(const std::string& path) const {
     std::fprintf(f, "P6\n%d %d\n255\n", Screen::W, Screen::H);
     for (uint8_t i : scr.px)
         for (int c = 0; c < 3; c++) std::fputc(wide(scr.dac[(size_t)i * 3 + c]), f);
-    return std::fclose(f) == 0;
+    bool ok = !std::ferror(f);
+    return std::fclose(f) == 0 && ok;
 }

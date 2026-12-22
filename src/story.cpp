@@ -48,13 +48,14 @@ void Settings::load(const std::string& path) {
         if (key == "language") language = std::clamp(v, 0, 5);
         if (key == "ultrasound") ultraSound = v != 0;
         if (key == "squarepixels") squarePixels = v != 0;
+        if (key == "map") map = std::clamp(v, 0, 2);
     }
 }
 
 void Settings::save(const std::string& path) const {
     std::ofstream f(path);
     f << "difficulty " << difficulty << "\ncheckpoint " << checkpoint << "\nsound " << sound << "\nmusic " << music
-      << "\nlanguage " << language << "\nultrasound " << ultraSound << "\nsquarepixels " << squarePixels << "\n";
+      << "\nlanguage " << language << "\nultrasound " << ultraSound << "\nsquarepixels " << squarePixels << "\nmap " << map << "\n";
     for (const std::string& folder : folders) f << "folder " << folder << "\n";
 }
 
