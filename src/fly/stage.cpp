@@ -71,12 +71,11 @@ void takePlayer() {
     shipLost = false;
 }
 
-void moveObjects() {
+void stepWorld() {
     runAllBehaviours();
     moveEverything();
     findHits();
 }
-
 
 void startShapes() { clearDisplayList(); }
 void drawShapes() {
@@ -224,7 +223,7 @@ bool missionFrame() {
     frameCount++;
     memset(backbuffer, 0, ScreenBytes);
     readInput(&controlBits);
-    moveObjects();
+    stepWorld();
 
     startShapes();
     if (stage == Asteroids) {
