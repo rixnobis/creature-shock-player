@@ -171,7 +171,7 @@ bool loadLbm(const GameData& d, const std::string& name, Image& out, Palette& pa
                     for (c = 1 - c; c > 0 && i < out.px.size(); c--) out.px[i++] = v;
                 }
             }
-            return true;
+            return i == out.px.size();
         }
         o += (n + 1) & ~1u;
     }

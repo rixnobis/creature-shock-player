@@ -20,7 +20,7 @@
 #include "host.h"
 #include "level.h"
 
-void writeWavHeader(FILE* f, uint32_t frames);  // 16-bit stereo at MIX_RATE
+bool writeWavHeader(FILE* f, uint32_t frames);  // 16-bit stereo at MIX_RATE
 
 // Saves every frame, and the sound that goes with it: 00001.ppm and on, sound.wav, and times.txt with when
 // each frame is shown.
@@ -28,7 +28,8 @@ class Recorder {
   public:
     ~Recorder();
     bool open(const std::string& folder);
-    void frame(Host& host);
+    bool frame(Host& host);
+    bool close();  // false when anything could not be written
 
   private:
     std::string folder_;
@@ -37,16 +38,19 @@ class Recorder {
     int frame_ = 0;
     double last_ = 0;
     uint32_t written_ = 0;
+    bool ok_ = true;
 };
 
 // Plays by itself: skips the story, takes the way it has taken least, shoots what it sees.
 class AutoRobot : public Robot {
   public:
-    AutoRobot(LevelRun** level, int frames, Recorder* recorder) : level_(level), frames_(frames), recorder_(recorder) {}
+    AutoRobot(LevelRun** level, const bool* missionMenu, int frames, Recorder* recorder)
+        : level_(level), missionMenu_(missionMenu), frames_(frames), recorder_(recorder) {}
     void frame(Host& host, Mouse& mouse, bool& bomb, bool& key) override;
 
   private:
     LevelRun** level_;
+    const bool* missionMenu_;  // on the screen: its Play is lower than the title's
     int frames_, frame_ = 0;
     Recorder* recorder_;
     std::map<std::pair<uint32_t, uint32_t>, int> taken_;
@@ -60,6 +64,7 @@ class AutoRobot : public Robot {
 
 class ScriptRobot : public Robot {
   public:
+    bool ok = true;  // every picture was saved
     bool load(const std::string& path);
     void frame(Host& host, Mouse& mouse, bool& bomb, bool& key) override;
 

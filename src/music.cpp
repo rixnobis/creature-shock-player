@@ -466,7 +466,7 @@ void Music::stop() {
     if (synth_) synth_->reset();
 }
 
-void Music::start(const std::string& name) {
+void Music::start(std::string name) {
     on_ = false;
     fade_ = 1;
     name_ = name;

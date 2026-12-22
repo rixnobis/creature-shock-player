@@ -88,8 +88,9 @@ bool Fmv::step(Screen& scr) {
             case 0x400:
                 while (n >= 10) {
                     Target t{rd16(p + 2), rd16(p + 4), rd16(p + 6), rd16(p + 8), p + 10};
-                    int id = rd16(p), used = 10 + t.w * t.h / 8;
-                    if (used > n) break;
+                    size_t mask = (size_t)t.w * (size_t)t.h / 8;
+                    if (mask > (size_t)(n - 10)) break;
+                    int id = rd16(p), used = 10 + (int)mask;
                     if (id < 4) targets_[id] = t;
                     p += used;
                     n -= used;

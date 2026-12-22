@@ -100,6 +100,7 @@ class Host {
     bool windowed_ = false, game_ = false;
     float imgX_ = 0, imgY_ = 0, imgW_ = 0, imgH_ = 0;
     float barHeight_ = 0;
+    bool barShown_ = false;
 
     void stepFlash();
     void pump();

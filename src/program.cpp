@@ -36,7 +36,8 @@ bool Program::load(const GameData& d) {
     for (const Object& o : obj)
         for (uint32_t k = 0; k < o.count; k++) {
             size_t p = fixups + u32(fixupPages + (o.first - 1 + k) * 4), end = fixups + u32(fixupPages + (o.first + k) * 4);
-            while (p + 5 <= end) {
+            end = std::min(end, f.size());
+            while (p + 7 <= end) {
                 int source = f[p], flags = f[p + 1], offset = (int16_t)u16(p + 2);
                 uint32_t object = f[p + 4];
                 p += 5;

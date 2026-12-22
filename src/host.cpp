@@ -325,9 +325,12 @@ void Host::drawFrame(bool game) {
     bool full = SDL_GetWindowFlags(win_) & SDL_WINDOW_FULLSCREEN;
     float mouseY = ImGui::GetIO().MousePos.y;
     barHeight_ = 0;
-    // In full screen the bar only comes down when the mouse touches the top edge.
-    if (!full || (!captured_ && mouseY >= 0 && mouseY < 3) || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup)) {
+    // In full screen the bar comes down when the mouse touches the top edge, and stays while it is on it.
+    float reach = barShown_ ? ImGui::GetFrameHeight() : 3;
+    barShown_ = false;
+    if (!full || (!captured_ && mouseY >= 0 && mouseY < reach) || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup)) {
         if (ImGui::BeginMainMenuBar()) {
+            barShown_ = true;
             if (ImGui::BeginMenu("System")) {
                 ImGui::MenuItem("Pause", "P", &pauseKey_, game);
                 if (ImGui::MenuItem("Full screen", "F11", full)) SDL_SetWindowFullscreen(win_, !full);

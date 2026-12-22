@@ -4,43 +4,46 @@
 #include <fstream>
 #include <sstream>
 
-void writeWavHeader(FILE* f, uint32_t frames) {
+bool writeWavHeader(FILE* f, uint32_t frames) {
     uint32_t bytes = frames * 4;
     const uint32_t header[11] = {0x46464952, bytes + 36, 0x45564157,   0x20746d66, 16,         0x00020001,
                                  MIX_RATE,   MIX_RATE * 4, 0x00100004, 0x61746164, bytes};
-    std::fwrite(header, 1, sizeof header, f);
+    return std::fwrite(header, 1, sizeof header, f) == sizeof header;
 }
 
 bool Recorder::open(const std::string& folder) {
     folder_ = folder + "/";
     sound_ = std::fopen((folder_ + "sound.wav").c_str(), "wb");
     times_ = std::fopen((folder_ + "times.txt").c_str(), "w");
-    if (sound_) writeWavHeader(sound_, 0);
-    return sound_ && times_;
+    return sound_ && times_ && writeWavHeader(sound_, 0);
 }
 
-Recorder::~Recorder() {
+Recorder::~Recorder() { close(); }
+
+bool Recorder::close() {
     if (sound_) {
-        std::fseek(sound_, 0, SEEK_SET);
-        writeWavHeader(sound_, written_);
-        std::fclose(sound_);
+        ok_ &= std::fseek(sound_, 0, SEEK_SET) == 0 && writeWavHeader(sound_, written_);
+        ok_ &= std::fclose(sound_) == 0;
     }
-    if (times_) std::fclose(times_);
+    if (times_) ok_ &= std::fclose(times_) == 0;
+    sound_ = times_ = nullptr;
+    return ok_;
 }
 
-void Recorder::frame(Host& host) {
+bool Recorder::frame(Host& host) {
     double now = host.time();
     int n = (int)(now * MIX_RATE / 1000) - (int)(last_ * MIX_RATE / 1000);
     last_ = now;
     if (n > 0) {
         std::vector<int16_t> pcm((size_t)n * 2, 0);
         host.audio.render(pcm.data(), n);
-        written_ += (uint32_t)std::fwrite(pcm.data(), 4, (size_t)n, sound_);
+        ok_ &= std::fwrite(pcm.data(), 4, (size_t)n, sound_) == (size_t)n;
+        written_ += (uint32_t)n;
     }
     char name[16];
     std::snprintf(name, sizeof name, "%05d.ppm", ++frame_);
-    host.savePicture(folder_ + name);
-    std::fprintf(times_, "%.3f\n", now);
+    ok_ &= host.savePicture(folder_ + name) && std::fprintf(times_, "%.3f\n", now) > 0;
+    return ok_;
 }
 
 void AutoRobot::walk(LevelRun& l, Mouse& m) {
@@ -73,7 +76,7 @@ void AutoRobot::walk(LevelRun& l, Mouse& m) {
 }
 
 void AutoRobot::frame(Host& host, Mouse& mouse, bool& bomb, bool& key) {
-    if (recorder_) recorder_->frame(host);
+    if (recorder_ && !recorder_->frame(host)) throw Quit{};
     mouse = {};
     LevelRun* l = *level_;
     if (++frame_ > frames_) {
@@ -84,6 +87,7 @@ void AutoRobot::frame(Host& host, Mouse& mouse, bool& bomb, bool& key) {
     }
     if (!l) {
         key = mouse.left = frame_ % 20 == 0;
+        if (*missionMenu_) mouse.y = 150;
         return;
     }
     if (!l->interactive) {
@@ -143,7 +147,7 @@ void ScriptRobot::frame(Host& host, Mouse& mouse, bool& bomb, bool& key) {
     for (; next_ < actions_.size() && actions_[next_].frame <= frame_; next_++) {
         const Action& a = actions_[next_];
         if (a.what == "save") {
-            host.savePicture(a.arg);
+            ok &= host.savePicture(a.arg);
         } else if (a.what == "quit") {
             throw Quit{};
         } else if (a.what == "bomb") {

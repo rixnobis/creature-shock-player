@@ -39,6 +39,7 @@ class Story {
     void statistics(int level, const LevelStats& s);
     void credits();
 
+    bool inMissionMenu = false;
     std::function<void()> save;                 // called when the settings change
     std::function<void(LevelRun*)> onLevel;     // a level starts, or with null, ends
 

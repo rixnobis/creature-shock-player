@@ -160,7 +160,7 @@ void Audio::render(int16_t* out, int n) {
                     v = {};
                     break;
                 }
-                v.pos -= v.size;
+                v.pos = std::fmod(v.pos, (double)v.size);
                 k = (uint32_t)v.pos;
             }
             float a = v.data[k] - 128.0f, b = k + 1 < v.size ? v.data[k + 1] - 128.0f : a;

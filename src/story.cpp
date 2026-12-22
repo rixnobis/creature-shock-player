@@ -80,6 +80,7 @@ void Story::play() {
 }
 
 void Story::mission(int now) {
+    // Kept before the screens that follow, which the player may leave from.
     auto reached = [&](int done) {
         set_.checkpoint = std::max(set_.checkpoint, done);
         if (save) save();
@@ -111,9 +112,9 @@ void Story::mission(int now) {
     if (now == 2) {
         reel(3);
         if (walk(1) != Outcome::Complete) return ending(2);
+        reached(2);
         reel(4);
         statistics(1, stats);
-        reached(2);
     }
     if (now == 3) {
         reel(5);
@@ -124,9 +125,9 @@ void Story::mission(int now) {
         Outcome o = walk(2);
         if (o == Outcome::OutOfTime) return ending(-4);
         if (o != Outcome::Complete) return ending(4);
+        reached(4);
         reel(7);
         statistics(2, stats);
-        reached(4);
     }
     if (now == 5) {
         reel(8);
@@ -264,7 +265,7 @@ void Story::closeScreen(const Palette& pal) {
     host_.flushInput();
 }
 
-// Runs a menu until it is done or nobody has touched it for its minute: `click` answers a press of a button
+// Runs a menu until it is done or its minute is over, touched or not, as in the original: `click` answers a press of a button
 // and returns true to finish, `text` writes what is on the screen.
 void Story::menu(const std::string& picture, const std::function<bool(const Mouse&)>& click,
                  const std::function<void()>& text) {
@@ -310,6 +311,7 @@ int Story::missionMenu() {
         if (mission_ > 3 && set_.difficulty == 0) set_.difficulty = 1;
         return choice != 0;
     };
+    inMissionMenu = true;
     menu("STILLS/LVL0_001.LBM", click, [&] {
         write(true, -1, 15, line(MISSION_TITLE));
         write(false, 20, 70, line(DIFFICULTY));
@@ -319,6 +321,7 @@ int Story::missionMenu() {
         write(false, 120, 112, line(MISSIONS + (size_t)(mission_ - 1) * 2 + 1));
         write(false, -1, 140, line(PLAY));
     });
+    inMissionMenu = false;
     return choice;
 }
 

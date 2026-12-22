@@ -53,7 +53,7 @@ class Music {
     double fade_ = 1;
     bool on_ = false;
 
-    void start(const std::string& name);
+    void start(std::string name);  // a copy: it may be given next_, which it clears
     uint32_t readLength();
     void runEvent();
 };
