@@ -60,7 +60,7 @@ struct Pattern {
     i32 duration;
     u32 most;  // alive at the same time
 };
-struct PatternPlayer : Behaviour {  // unknown18 counts the objects alive
+struct PatternPlayer : Behaviour {  // `counter`: the objects alive
     Ptr<Pattern> pattern;
     i32 next;
     i32 end;

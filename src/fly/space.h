@@ -46,7 +46,10 @@ struct CanyonTextures {
     Ptr<TextureSet> textures;  // 0x20
     u32 textureCount;
     i32 unknown28[9];
-    u32 flags;  // 0x4c, 1: loaded
+    union {
+        u32 flags;  // 0x4c, 1: loaded
+        u8 flagBytes[4];
+    };
 };
 static_assert(sizeof(CanyonTextures) == 0x50);
 

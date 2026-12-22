@@ -59,12 +59,12 @@ bool loadSprite(SpriteDef* def) {
     return false;
 }
 
-// Bug of the original: only cels with a mark in `unknown14` are given back, and nothing sets one. The pictures leak.
+// Bug of the original: only cels marked as `mayBeFreed` are given back, and nothing sets one. The pictures leak.
 bool unloadSprite(SpriteDef* def) {
     if (!(def->flagBytes[1] & 0x80)) return true;
     Cel* cel = def->cels;
     for (u32 i = 0; i < def->celCount; i++, cel++) {
-        if (!cel->face || !u8(cel->unknown14[0])) continue;
+        if (!cel->face || !u8(cel->mayBeFreed)) continue;
         release(cel->face->image->pixels);
         release(cel->face->image);
         release(cel->face);

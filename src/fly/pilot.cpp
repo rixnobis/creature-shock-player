@@ -29,9 +29,6 @@ constexpr i32 MouseCentreX = 160, MouseCentreY = 100;
 
 i32 perFrame(i32 perSecond) { return (perSecond * frameTime) >> 15; }
 
-// The most recent push of a hit.
-Vec& blow(Collider* c) { return *reinterpret_cast<Vec*>(&c->unknown24[1]); }
-
 // Above normal speed the ship turns only a quarter as much faster.
 i32 steeringSpeed(i32 speed) {
     return speed > NormalSpeed ? (speed - NormalSpeed) / 4 + NormalSpeed : speed;
@@ -273,7 +270,7 @@ void drive(i32*, Object* o) {
         m->accel = {brake(m->speed.x), brake(m->speed.y), brake(m->speed.z)};
     }
     if (hull->flagBytes[2] & 2) {
-        Vec& b = blow(hull);
+        Vec& b = hull->hit.push;
         m->accel -= Vec{(b.x * 20) >> 1, (b.y * 20) >> 1, (b.z * 20) >> 1};
         hull->flagBytes[2] &= 0xfc;
         b = {0, 0, 0};

@@ -22,7 +22,7 @@ struct MineLayer : Behaviour {
     i32 wakeAt;    // 0x34, starts when it is this near
     i32 turnSpeed;
     i32 mineGap;  // 0x3c, angle between two mines
-    i32& nextMine() { return reinterpret_cast<i32&>(unknown18); }  // angle at which it drops one
+    i32& nextMine() { return counter; }  // angle at which it drops one
 };
 static_assert(sizeof(MineLayer) == 0x40);
 
@@ -67,7 +67,7 @@ struct Strand : Behaviour {  // stretched between two men, a child of the one at
     Ptr<Behaviour> from, to;  // 0x34
     i32 distance;             // 0x3c, between the two men
     i32 reach;                // 0x40
-    bool isTied() const { return unknown18 != 0; }  // has reached the other man
+    bool isTied() const { return counter != 0; }  // has reached the other man
 };
 static_assert(sizeof(Strand) == 0x44);
 

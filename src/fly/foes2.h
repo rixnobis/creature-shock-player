@@ -29,7 +29,7 @@ struct Barrier : Behaviour {
 struct Geyser : Behaviour {
     i32 unknown30, unknown34;
     i32 period;   // 0x38, frames from flame to flame
-    i32 counter;
+    i32 untilFlame;
     i32 burst;    // 0x40, time it spits
     i32 pause;
 };

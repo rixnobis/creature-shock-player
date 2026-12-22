@@ -417,13 +417,13 @@ void stepPattern(PatternPlayer* player) {
     }
     runBehaviours(player->children);
 
-    u32& alive = player->unknown18;
+    i32& alive = player->counter;
     if (now - player->end < 0) {
-        if (now - player->next < 0 || alive >= pattern->most) return;
+        if (now - player->next < 0 || u32(alive) >= pattern->most) return;
         Behaviour* made = call<Behaviour*>(pattern->make, player, 0, pattern);
         if (!made) return;
         alive++;
-        made->object->liveCount = reinterpret_cast<i32*>(&alive);
+        made->object->liveCount = &alive;
         player->next = now + player->pattern->interval;
     } else if (alive == 0) {
         if (pattern->assets) freeAssets(assetOwner, pattern->assets);

@@ -25,14 +25,6 @@ enum : u32 {
 
 enum ShapeKind { Sphere, BoxShape, CylinderShape, Always };
 
-// The end of a Collider's record that says what happened: the words at 0x24.
-struct HitResult {
-    Ptr<Object> other;
-    Vec push;  // the direction of the hit, or the sum of all pushes for a collider that takes them
-    i32 depth;
-};
-inline HitResult& resultOf(Collider* c) { return *reinterpret_cast<HitResult*>(c->unknown24); }
-
 struct Cylinder {
     u32 axis;    // 0 x, 1 y, 2 z
     i32 radius;  // below 0: a tube, one hits it from the inside
@@ -107,7 +99,7 @@ struct Blast {
 };
 static_assert(sizeof(Blast) == 0x24);
 
-struct Wreck : Behaviour {  // unknown18 counts the explosions that are still to be seen
+struct Wreck : Behaviour {  // `counter`: the explosions that are still to be seen
     Ptr<Object> body;
     Ptr<Blast> next;
 };
