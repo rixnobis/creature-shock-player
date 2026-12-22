@@ -55,6 +55,9 @@ The original has no map, and its levels are mazes: people drew their own on pape
 paper and a pencil beside the picture, and keeps the drawings. It also has the answers, for those who want
 them: maps worked out from the game's files by [`tools/maps.py`](tools/maps.py).
 
+The *Sound* menu picks what the music plays on: the FM chip of a Sound Blaster, a Gravis UltraSound with the
+instruments from the disc, or any SoundFont (`.sf2`) you have. FluidR3 GM, a free one, suits the game well.
+
 The *System* menu has the original's 4:3 picture or square pixels, the game in a window of its own, and a
 debug window that shows the state of the level.
 
@@ -77,5 +80,6 @@ make
 ## Licence
 
 MIT, see [LICENSE](LICENSE). SDL, Dear ImGui and [Nuked-OPL3](https://github.com/nukeykt/Nuked-OPL3) are
-submodules with their own licences. Nuked-OPL3, which makes the Sound Blaster's music, is LGPL 2.1.
+submodules with their own licences, and so is
+[TinySoundFont](https://github.com/schellingb/TinySoundFont). Nuked-OPL3, which makes the Sound Blaster's music, is LGPL 2.1.
 *Creature Shock* belongs to its owners; this project is not connected to them.

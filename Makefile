@@ -24,7 +24,7 @@ endif
 CXXFLAGS += -std=c++2b
 CFLAGS += -std=c11
 CPPFLAGS += -g -MMD -MP
-CPPFLAGS += -I$(IMGUI_DIR) -I$(IMGUI_DIR)/backends -Ithird_party/Nuked-OPL3
+CPPFLAGS += -I$(IMGUI_DIR) -I$(IMGUI_DIR)/backends -Ithird_party/Nuked-OPL3 -Ithird_party/TinySoundFont
 CPPFLAGS += -Wall -Wextra
 OPT_Release := -O2
 OPT_Debug := -O0

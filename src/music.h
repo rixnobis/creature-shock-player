@@ -24,12 +24,16 @@ std::unique_ptr<MusicSynth> makeFmSynth();
 // Plays the patches in VOC/*.PAT as listed by VOC/DEFAULT.LST. Null when they are not there.
 std::unique_ptr<MusicSynth> makePatchSynth(const GameData& d);
 
-enum class MusicDevice { SoundBlaster, UltraSound };
+// A SoundFont file (.sf2) with the General MIDI instruments. Null when it is not one.
+std::unique_ptr<MusicSynth> makeFontSynth(const std::string& path);
+
+enum class MusicDevice { SoundBlaster, UltraSound, SoundFont };
 
 class Music {
   public:
     explicit Music(const GameData& d) : data_(d) {}
-    void setDevice(MusicDevice dev);
+    // Falls back to the Sound Blaster when the device cannot be had. `font` is the file of a SoundFont.
+    void setDevice(MusicDevice dev, const std::string& font = {});
     MusicDevice device() const { return device_; }
     void setVolume(int v) { volume_ = v; }  // 0-15
 
@@ -42,6 +46,7 @@ class Music {
   private:
     const GameData& data_;
     MusicDevice device_ = MusicDevice::SoundBlaster;
+    std::string font_;
     std::unique_ptr<MusicSynth> synth_;
     int volume_ = 15;
     std::string name_, next_;
@@ -53,6 +58,7 @@ class Music {
     double fade_ = 1;
     bool on_ = false;
 
+    void makeSynth();
     void start(std::string name);  // a copy: it may be given next_, which it clears
     uint32_t readLength();
     void runEvent();

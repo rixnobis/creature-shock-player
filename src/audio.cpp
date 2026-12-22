@@ -112,9 +112,9 @@ void Audio::stopMusic() {
     music_.stop();
 }
 
-void Audio::setMusicDevice(MusicDevice d) {
+void Audio::setMusicDevice(MusicDevice d, const std::string& font) {
     std::lock_guard g(lock_);
-    music_.setDevice(d);
+    music_.setDevice(d, font);
 }
 
 std::string Audio::musicName() {

@@ -40,6 +40,7 @@ void usage(const char* self) {
                  "options\n"
                  "  --difficulty <0-2>     easy, medium, hard\n"
                  "  --ultrasound           music on the Gravis UltraSound's instruments\n"
+                 "  --soundfont <file>     music on a SoundFont (.sf2)\n"
                  "  --robot <file>         no window: play from a list of actions (see src/robot.h)\n"
                  "  --auto <frames>        no window: the player plays by itself for so long\n"
                  "  --record <folder>      with --auto, save every picture and the sound\n",
@@ -177,7 +178,7 @@ class Player {
     void apply() {
         host.setVolumes(settings.sound, settings.music);
         host.squarePixels = settings.squarePixels;
-        audio.setMusicDevice(settings.ultraSound ? MusicDevice::UltraSound : MusicDevice::SoundBlaster);
+        audio.setMusicDevice(settings.device, settings.soundFont);
     }
 
     bool ready() const { return data.exists("PAL/DEFAULT.PAL"); }
@@ -272,12 +273,24 @@ class Player {
     char folder_[1024] = "", file_[64] = "INTRO/INT0_0.AVS", node_[16] = "0";
     int level_ = 1, segment_ = 0, gallery_ = 0;
     std::mutex pickedLock_;
-    std::string picked_;
+    std::string picked_, pickedFont_;
 
     static void SDLCALL onPicked(void* self, const char* const* files, int) {
         auto* p = (Player*)self;
         std::lock_guard g(p->pickedLock_);
         if (files && files[0]) p->picked_ = files[0];
+    }
+
+    static void SDLCALL onFont(void* self, const char* const* files, int) {
+        auto* p = (Player*)self;
+        std::lock_guard g(p->pickedLock_);
+        if (files && files[0]) p->pickedFont_ = files[0];
+    }
+
+    void useDevice(MusicDevice d) {
+        settings.device = d;
+        audio.setMusicDevice(d, settings.soundFont);
+        save();
     }
 
     void menus() {
@@ -289,13 +302,19 @@ class Player {
                 save();
             }
             ImGui::SeparatorText("Music plays on");
-            bool gus = settings.ultraSound;
-            if (ImGui::MenuItem("Sound Blaster", nullptr, !gus)) gus = false;
-            if (ImGui::MenuItem("Gravis UltraSound", nullptr, gus)) gus = true;
-            if (gus != settings.ultraSound) {
-                settings.ultraSound = gus;
-                audio.setMusicDevice(gus ? MusicDevice::UltraSound : MusicDevice::SoundBlaster);
-                save();
+            MusicDevice now = audio.musicDevice();
+            if (ImGui::MenuItem("Sound Blaster", nullptr, now == MusicDevice::SoundBlaster))
+                useDevice(MusicDevice::SoundBlaster);
+            if (ImGui::MenuItem("Gravis UltraSound", nullptr, now == MusicDevice::UltraSound))
+                useDevice(MusicDevice::UltraSound);
+            if (!settings.soundFont.empty()) {
+                std::string file = settings.soundFont.substr(settings.soundFont.find_last_of("/\\") + 1);
+                if (ImGui::MenuItem(file.c_str(), nullptr, now == MusicDevice::SoundFont))
+                    useDevice(MusicDevice::SoundFont);
+            }
+            if (ImGui::MenuItem("A SoundFont...")) {
+                static constexpr SDL_DialogFileFilter kinds[] = {{"SoundFont", "sf2"}};
+                SDL_ShowOpenFileDialog(onFont, this, nullptr, kinds, 1, nullptr, false);
             }
             ImGui::EndMenu();
         }
@@ -316,6 +335,11 @@ class Player {
             std::lock_guard g(pickedLock_);
             if (!picked_.empty()) addFolder(picked_, true);
             picked_.clear();
+            if (!pickedFont_.empty()) {
+                settings.soundFont = pickedFont_;
+                useDevice(MusicDevice::SoundFont);
+            }
+            pickedFont_.clear();
         }
         if (!host.running()) launcher();
         if (host.showDebug) debug();
@@ -429,7 +453,8 @@ int run(int argc, char** argv) {
     int autoFrames = 0;
     std::vector<std::string> roots;
     int number = 0, difficulty = -1;
-    bool ultraSound = false;
+    MusicDevice device = MusicDevice::SoundBlaster;
+    std::string soundFont;
     uint32_t node = 0;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -449,7 +474,10 @@ int run(int argc, char** argv) {
         } else if (a == "--record") {
             recordFolder = next();
         } else if (a == "--ultrasound") {
-            ultraSound = true;
+            device = MusicDevice::UltraSound;
+        } else if (a == "--soundfont") {
+            device = MusicDevice::SoundFont;
+            soundFont = next();
         } else if (a == "--difficulty") {
             difficulty = std::clamp(std::atoi(next().c_str()), 0, 2);
         } else if (a == "--robot") {
@@ -500,7 +528,7 @@ int run(int argc, char** argv) {
     }
 
     if (action == "--wav") {
-        p->audio.setMusicDevice(ultraSound ? MusicDevice::UltraSound : MusicDevice::SoundBlaster);
+        p->audio.setMusicDevice(device, soundFont);
         return writeWav(p->audio, arg, robotFile) ? 0 : 1;
     }
 
@@ -520,7 +548,8 @@ int run(int argc, char** argv) {
         return 1;
     }
     if (difficulty >= 0) p->settings.difficulty = difficulty;
-    if (ultraSound) p->settings.ultraSound = true;
+    if (device != MusicDevice::SoundBlaster) p->settings.device = device;
+    if (!soundFont.empty()) p->settings.soundFont = soundFont;
     p->apply();
 
     try {
