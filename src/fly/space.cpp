@@ -231,8 +231,7 @@ static bool isTurned(const Object* o) { return o->angle.x || o->angle.y || o->an
 // The object's axes in the world. Kept in the object until its flag for a valid matrix is taken away; an object that is
 // not turned against its parent has the parent's.
 Matrix* worldMatrix(Object* o) {
-    constexpr u8 MatrixValid = 0x20;
-    if (o->flagBytes[3] & MatrixValid) return &o->matrix;
+    if (o->flags & MatrixValid) return &o->matrix;
     Object* parent = o->parent;
     if (!isTurned(o)) return parent ? worldMatrix(parent) : &identity;
 
@@ -242,7 +241,7 @@ Matrix* worldMatrix(Object* o) {
         multiply(worldMatrix(parent), &own, &o->matrix);
     } else
         matrixFromAngles(o->angle.z, o->angle.x, o->angle.y, &o->matrix);
-    o->flagBytes[3] |= MatrixValid;
+    o->flags |= MatrixValid;
     return &o->matrix;
 }
 

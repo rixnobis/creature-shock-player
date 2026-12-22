@@ -71,21 +71,12 @@ static void setReach(Strand* s, Collider* c, i32 reach) {
 
 void stepStrand(Strand* s) {
     enum { Waiting, Growing, Tied };
-    // What the net and its knots tell each other, in flagBytes[1]
-    enum { Go = 1, Cut = 2, StrandArrived = 2, StrandLost = 4 };
     Ptr<Object> o = s->object;
     Ptr<Motion> m = o->motion;
     Ptr<Collider> c = o->colliders;
     Fishnet* net = s->net;
-    u8& orders = reinterpret_cast<u8*>(&s->flags)[1];
-    u8& fromOrders = reinterpret_cast<u8*>(&s->from->flags)[1];
 
-    bool cut = isGone(s->from) || isGone(s->to);
-    if (!cut && (orders & Cut)) {
-        orders &= ~Cut;
-        cut = true;
-    }
-    if (cut) {
+    if (isGone(s->from) || isGone(s->to) || receive(s, Leave)) {
         net->strands--;
         if (s->state == Tied) net->tied--;
         dropModelCopy(o->anim.model);
@@ -93,7 +84,7 @@ void stepStrand(Strand* s) {
         return;
     }
 
-    // Turn towards the other knot
+    // Turn towards the other man
     Local<Vec> way;
     *way = s->to->object->world - s->from->object->world;
     turnBack(way.get(), way.get(), matrixOf(o->parent));
@@ -103,10 +94,7 @@ void stepStrand(Strand* s) {
 
     switch (s->state) {
         case Waiting:
-            if (orders & Go) {
-                orders &= ~Go;
-                s->state = Growing;
-            }
+            if (receive(s, Go)) s->state = Growing;
             break;
         case Growing:
             if (isDestroyed(c)) {
@@ -115,7 +103,7 @@ void stepStrand(Strand* s) {
             }
             setReach(s, c, s->reach + std::min(((s->distance - s->reach) << 7) / 0x80, 0xc0));
             if (s->reach >= s->distance) {
-                fromOrders |= StrandArrived;
+                s->from->flags |= Leave;
                 net->tied++;
                 s->unknown18 = 1;
                 s->state = Tied;
@@ -127,7 +115,7 @@ void stepStrand(Strand* s) {
                 break;
             }
             clearHits(c);
-            fromOrders |= StrandLost;
+            s->from->flags |= StrandTorn;
             net->tied--;
             setReach(s, c, 0);
             s->unknown18 = 0;
@@ -526,7 +514,7 @@ void stepBoss(Boss* boss) {
         if (ahead(o) < boss->distance + 0x280) {
             m->speed.z = 0;
             boss->state = Fighting;
-            for (Behaviour* gate = boss->children; gate; gate = nextOf(gate)) gate->flags |= 0x100;
+            for (Behaviour* gate = boss->children; gate; gate = nextOf(gate)) gate->flags |= Go;
             Throttle* t = throttleOfPlayer();
             t->flags = 0x61;
             t->target = 0;
@@ -607,8 +595,7 @@ void stepBossGate(BossGate* gate) {
     }
     switch (gate->state) {
         case Waiting:
-            if (gate->flags & 0x100) {
-                gate->flags &= ~0x100;
+            if (receive(gate, Go)) {
                 gate->state = Ready;
                 gate->time = now + gate->def->firstDelay;
             }
