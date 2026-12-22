@@ -1,57 +1,129 @@
-// Creature Shock level graph: parses _LEVn.B32 (the QTE node graph) + LEVELn.POS
-// (the segment byte-offset table into LEVELn.DAT). Model is byte-verified against
-// SHOCK.LE (run_level_qte@0x124d4, qte_node_active_zones@0x11168).
-//
-//   .POS = 0x400 u32: [0]=0xffffffff sentinel, [i]=byte offset of segment i in .DAT.
-//   .B32 = flat array of 8-byte entries {u16 op, u16 param, i32 operand}, grouped
-//          into nodes; a node ends at an op==0 entry.
-//     op high byte = family: 0x00 control/term, 0x01 zone, 0x02 params,
-//                            0x03 fight action, 0x06 explore nav.
-//     zone entry (0x01xx): low byte = zone bit (OR'd into the active mask),
-//                          param = .POS segment to play, operand = branch-target node.
-//     operand as a node link = byte offset into the .B32; 0xffff = RETURN/terminal.
+// The walking levels.
 #pragma once
-#include <cstdint>
-#include <string>
+#include <array>
+#include <functional>
+#include <memory>
 #include <vector>
 
-class Level {
+#include "fmv.h"
+#include "graph.h"
+#include "host.h"
+
+struct Settings {
+    int difficulty = 0;  // 0 easy, 1 medium, 2 hard
+};
+
+struct LevelStats {
+    int shots = 0, hits = 0;
+    uint32_t millis = 0;
+};
+
+enum class Outcome { Complete = -1, Running = 0, Died = 1, OutOfTime = 2 };
+
+// What the walking levels and their light-gun scenes share.
+struct Player {
+    int health = 0, maxHealth = 0;
+    int ammo = 0, maxAmmo = 32;     // what the panel calls 100%
+    int ammoLimit = 32;             // what it recharges to
+    int rechargeEvery = 2, rechargeTick = 0;
+    int bombs = 3, bombWindow = 0;
+    int shots = 0, hits = 0;
+};
+
+struct Sprites {
+    Image panel, panelA, bomb, blast[4], gun, playerIcon, monsterIcon;
+    Image fightMonster[4], fightGun[2], fightMan[2];
+    Image compass[16], digits[11], monster[6], player[7];
+    std::vector<Image> cursor;  // ARROW2.ANL
+    bool load(const GameData& d);
+};
+
+struct Sounds {
+    Sound enemyShot, shot, shield, hit, blast, bomb, grunt[8];
+    void load(const Audio& a);
+};
+
+class LevelRun {
   public:
-    struct Entry {
-        uint16_t op;
-        uint16_t param;
-        int32_t operand;
-        int family() const { return op >> 8; }
-        bool isTerminator() const { return op == 0; }
-        bool isZone() const { return (op >> 8) == 1; }
+    LevelRun(Host& host, const Settings& settings, int level);
+    bool load();
+    Outcome run(uint32_t startNode = 0);
+
+    Host& host;
+    const int level;
+    Graph graph;
+    Player player;
+    Sprites sprites;
+    Sounds sounds;
+    LevelStats stats() const { return {player.shots, player.hits, elapsed_}; }
+
+    // State, open to the debug window, the map and the tests.
+    uint32_t node = 0, returnNode = 0;
+    int video = -1, frame = 0, videoFrames = 0;
+    bool interactive = true;
+    std::array<int, 4> monsterHealth{}, monsterDamage{}, monsterLimit{};
+    bool fight = false;       // the player can shoot
+    int fightKind = 0;        // 1 in a video, 2 in a light-gun scene
+    bool ownHealth = false;   // each target has its own health; otherwise the first is shared
+    int beaten = -1;          // the target beaten during the last video
+    std::vector<uint16_t> flags;
+    std::vector<uint8_t> plays;
+    struct AmbushRule {
+        bool returnHere;
+        int video, instead;
+        uint32_t to;
+        int used;
     };
+    std::vector<AmbushRule> ambushes;
+    int ambushChance = 0xa0;  // out of 256, up 4 with every video, 0 after an ambush
+    int timer = 0;
+    uint32_t zones = 0, click = 0;
+    bool leaving = false;     // level 2: the base is about to blow up
+    int countdown = 0;
+    int facing = 0, facingBefore = 0, threat = 0, threatBefore = 0, turn = 0;
+    int hudMode = 0, hudTick = 0;
+    Outcome outcome = Outcome::Running;
+    Fmv fmv;
+    std::function<void(uint32_t node)> onNode;
 
-    bool load(const std::string& b32Path, const std::string& posPath);
-
-    // .POS: segment index -> byte offset into LEVELn.DAT (0xffffffff = none/sentinel).
-    int posCount() const { return (int)pos_.size(); }
-    uint32_t segOffset(int idx) const { return (idx >= 0 && idx < (int)pos_.size()) ? pos_[idx] : 0xffffffffu; }
-
-    // .B32 raw size / entry access at a byte offset.
-    size_t size() const { return b32_.size(); }
-    bool valid(uint32_t off) const { return (size_t)off + 8 <= b32_.size(); }
-    Entry at(uint32_t off) const;
-
-    // OR of the low byte of every 0x01xx zone entry in the node at nodeOff
-    // (walking to the op==0 terminator) = the active hit-zone mask.
-    uint32_t activeZones(uint32_t nodeOff) const;
-
-    // Map a crosshair (x,y) to a hit-zone code, gated by the node's active mask.
-    // Verbatim port of qte_classify_zone@0x10f80 (SHOCK.LE). Screen is partitioned
-    // x{0x14,0x50,0xa0,0xef,300}, y{9,0xbf}; returns 0x101/0x102/0x104/0x108/0x110/
-    // 0x120/0x140 or 0 (no hit). A fired shot "hits the target" when this returns a
-    // zone that the current node declares active AND carries a branch target.
-    static uint32_t classifyZone(int x, int y, uint32_t activeMask);
-
-    // Human-readable graph dump (cross-checks the parser against the Python crack).
-    void dump(int maxFightNodes = 24) const;
+    // Shared with the light-gun scenes.
+    void recharge();
+    void setHud(int mode) {
+        hudMode = mode;
+        hudTick = 0;
+    }
+    void drawHud(int frame);
+    void hurt(int damage);
+    uint8_t half = 0x80;  // palette half of the video on screen
 
   private:
-    std::vector<uint8_t> b32_;
-    std::vector<uint32_t> pos_;
+    const Settings& settings_;
+    std::shared_ptr<DataFile> dat_;
+    uint32_t elapsed_ = 0;
+    bool endVideo_ = false;
+    bool shield_ = false;
+    int shieldFrame_ = 0;
+    int cursor_ = 0, cursorTo_ = 0;
+    int blast_ = 0, blastX_ = 0, blastY_ = 0;
+    bool clickWaiting_ = false;
+    int clickX_ = 0, clickY_ = 0;
+    int monsterSum_ = 0;
+    std::vector<uint8_t> clean_;  // the picture without panel and cursor
+
+    int scan();
+    void act(int index);
+    void playVideo(int index);
+    void wait();
+    void before(int frame);
+    void after();
+    void input(int frame);
+    void moveCursor(uint32_t zone);
+    void fire(const Mouse& m, int cost);
+    int targetAt(int x, int y) const;
+    void strike(int target, bool byBomb);
+    void number(int value, int max, int slot);
+    void readSentinel();
 };
+
+// The light-gun scenes, op 0x305.
+void runShootStage(LevelRun& level, int stage);

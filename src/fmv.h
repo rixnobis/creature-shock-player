@@ -1,103 +1,50 @@
-// Creature Shock FMV (.DAT/.AVS) streaming decoder.
-// Ports the byte-verified codec from fmvdump.c into a streaming class: opens a
-// container, steps it block-by-block, decodes VQ video onto a persistent 8bpp
-// framebuffer, tracks the palette, and accumulates the muxed PCM audio.
+// Creature Shock video (.DAT and .AVS files are the same format).
 //
-// Format (all little-endian), proven against real disc files:
-//   20-byte header: magic 0x5777, w, h, bpp, fps, block_count, ...
-//   stream = chain of blocks; each block = records + [u16 has_next][u16 next_size]
-//   record = [u16 tag][u16 size incl. header][payload]
-//   tags: 0x100 intra VQ, 0x101/2/3 delta VQ, 0x200 PCM, 0x300 palette,
-//         0x400/0x401 overlay cels (ignored here)
+//   header: magic 0x5777, u16 length of the rest (16), w, h, bpp, fps, block count, 0, then {more, size}
+//   stream: blocks of records, each block ending in {u16 more, u16 size of the next block}
+//   record: {u16 tag, u16 size with this header}, payload
+//     0x100 whole picture, 0x101-0x103 changes (vector quantised 3x3, 2x2 and 2x3 tiles)
+//     0x200 sound (VOC blocks cut into pieces), 0x300 palette
+//     0x400 where the targets are on this frame, 0x401 the player gets hurt on this frame
+//
+// The picture is 318x198 and sits at x 0, y 1 on the 320x200 screen. Segments alternate between palette
+// entries 0-127 and 128-255, so that one can replace the other without a flash; `half` is 0 or 0x80.
 #pragma once
-#include <cstdint>
-#include <cstdio>
-#include <string>
-#include <vector>
+#include <array>
+#include <memory>
+
+#include "data.h"
+#include "image.h"
 
 class Fmv {
   public:
-    static constexpr int FB_STRIDE = 320;  // framebuffer pitch in pixels
-    static constexpr int WIDTH = 318;      // active image
-    static constexpr int HEIGHT = 198;
+    static constexpr int W = 318, H = 198, TOP = 1;
 
-    ~Fmv() { close(); }
-
-    bool open(const std::string& path);
-    void close();
-
-    // Reposition an already-open file to a segment whose 0x5777 header starts at
-    // `offset` bytes in (LEVELn.DAT is a concatenation of independent FMV segments,
-    // located via the .POS table). Resets decode state; play with nextFrame().
-    bool seekSegment(uint32_t offset);
-
-    // Advance until the next video frame is presented. Returns false at EOF.
-    bool nextFrame();
-
-    // Convert the current 8bpp framebuffer through the palette into WIDTH*HEIGHT
-    // RGBA (bytes R,G,B,A) at `out` (must hold WIDTH*HEIGHT*4 bytes).
-    void toRGBA(uint8_t* out) const;
-
-    // Move out PCM (8-bit unsigned mono) decoded since the last call.
-    std::vector<uint8_t> takeAudio() {
-        auto a = std::move(audio_);
-        audio_.clear();
-        return a;
-    }
-
-    int fps() const { return fps_; }
-    bool eof() const { return eof_; }
-
-    // Sample rate from the VOC time constant (rate = 1000000/(256-TC)). The 0x200
-    // byte stream is a sequence of VOC Sound-Data blocks (01 [len24] [TC] [codec] +
-    // samples, tiling every 4+len24 = 8192 bytes), NOT bare PCM - measured against
-    // SHOCK.LE's sound driver (FUN_0004becc parses exactly this header) and 3GL.AVS
-    // bytes (TC=0xD3 -> 22222 Hz, codec 0 = 8-bit unsigned).
-    int sampleRate() const { return sampleRate_; }
-
-    // Total block/frame count from the segment header (+12); the game's be484
-    // (drives the "zones display in the last 25 frames" rule).
-    int totalFrames() const { return totalFrames_; }
-
-    // Diagnostic: the 0x0401 marker value present on the current frame, or -1 if
-    // none. 0x0401 is a fight-only record (see SHOCK.LE); this exposes it so the
-    // renderer can flag those frames so they can be matched by eye.
-    int marker0401() const { return marker0401_; }
-
-    // Per-frame shootable-target from the 0x0400 record: a 1bpp silhouette mask
-    // (w pixels wide, w/8 bytes per row, h rows, MSB-first) at screen position (x,y).
-    // valid=false when the current frame carries no 0x0400. The target's hitbox.
-    struct Target {
-        bool valid = false;
+    struct Target {  // a 1 bit per pixel mask, lowest bit leftmost
         int x = 0, y = 0, w = 0, h = 0;
-        std::vector<uint8_t> mask;
+        const uint8_t* bits = nullptr;
+        bool hit(int px, int py) const {
+            if (!bits || px < x || py < y || px >= x + w || py >= y + h) return false;
+            int i = (py - y) * w + (px - x);
+            return bits[i >> 3] >> ((px - x) & 7) & 1;
+        }
     };
-    const Target& target() const { return target_; }
+
+    bool open(std::shared_ptr<DataFile> file, uint32_t offset, uint8_t half);
+    // Decodes one block into the screen and its palette. False at the end of the stream.
+    bool step(Screen& scr);
+
+    int frames() const { return frames_; }
+    const std::array<Target, 4>& targets() const { return targets_; }
+    int damage() const { return damage_; }
+    const Bytes& sound() const { return sound_; }  // what this block added to the VOC stream
 
   private:
-    bool readHeaderHere();  // read+validate a 20-byte segment header at the current file position
-    bool readBlock();       // read+process one block; returns true if it produced a video frame
-    void feedAudio(const uint8_t* p, uint32_t n);  // VOC-block parser over the 0x200 byte stream
-    void decodeIntra(const uint8_t* pl, uint32_t sz);
-    void decodeDelta(const uint8_t* pl, uint32_t sz, int tw, int th, int cols, int rows, uint32_t ctrlOff,
-                     uint32_t idxOff);
-
-    FILE* f_ = nullptr;
-    uint8_t fb_[FB_STRIDE * 200] = {};
-    uint8_t pal_[256][3] = {};
-    std::vector<uint8_t> audio_;
-    std::vector<uint8_t> block_;
-    uint32_t blockSize_ = 0;
-    bool hasNext_ = false;
-    bool started_ = false;
-    bool eof_ = false;
-    int fps_ = 15;
-    int totalFrames_ = 0;
-    int sampleRate_ = 22222;    // updated from each VOC block's TC
-    uint32_t vocHdrNeed_ = 6;   // header bytes still to accumulate (may split across records)
-    uint32_t vocDataLeft_ = 0;  // sample bytes left in the current VOC block
-    bool vocStop_ = false;      // hit a VOC terminator / non-01 block
-    std::vector<uint8_t> vocHdrBuf_;
-    int marker0401_ = -1;  // 0x0401 value on the frame nextFrame() just produced (-1 = none)
-    Target target_;        // 0x0400 shootable target on the frame nextFrame() just produced
+    std::shared_ptr<DataFile> file_;
+    uint32_t pos_ = 0;
+    bool more_ = false;
+    int size_ = 0, frames_ = 0, damage_ = 0;
+    uint8_t half_ = 0;
+    Bytes block_, sound_;
+    std::array<Target, 4> targets_;
 };
