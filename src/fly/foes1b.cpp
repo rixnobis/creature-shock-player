@@ -1,40 +1,24 @@
 // Enemies of the first mission: the strands of the nets, iris, starfish, jellyfish with their mines and webs, the boss.
 #include "foes1b.h"
 
-namespace fly {
+#include <algorithm>
 
-using namespace foetools;
+#include "foes1a.h"
+#include "foes_tools.h"
+
+namespace fly {
 
 namespace {
 
 constexpr i32 TwoSeconds = 0x10000;
 
-Behaviour* addToMission(Behaviour* b) {
-    addToScene(b->object);
-    addBehaviour(b);
-    return b;
-}
-
-void resetSize(Object* o) { setNaturalSize(o); }
-
-// A new enemy with its sprite.
-template <class T>
-T* newSpriteFoe(Fn step, u32 name, u32 sprite) {
-    T* b = newFoe<T>(step, name);
-    Ptr<Object> o = takeObject();
-    setName(o->name, name);
-    connect(b, o);
-    wearSprite(o, &at<SpriteDef>(sprite));
-    resetSize(o);
-    return b;
-}
+constexpr u32 EnemyModel = EnemyObject | 0x100002;
 
 void wearModel(Object* o, ModelDef* def) {
-    o->flags = ModelFlags;
     o->draw = DrawModel;
     o->anim.model = def;
     startModelAnimation(&o->anim);
-    resetSize(o);
+    setNaturalSize(o);
 }
 
 // The corners of a model that is stretched to the length it needs.
@@ -49,17 +33,10 @@ Box* newBox(const Box& box) {
 bool hasEnded(const Motion* m) { return m->flags & AnimationEnded; }
 void clearEnded(Motion* m) { m->flags &= ~AnimationEnded; }
 
-// A shot that does not destroy the enemy makes it flash.
-void flashIfHit(Object* o, Collider* c) {
-    if (!isHit(c)) return;
-    c->flagBytes[2] &= ~AnyHit;
-    o->flagBytes[3] |= HitFlash;
-}
-
 bool burstIfDestroyed(Behaviour* b, const Collider* c) {
     if (!isDestroyed(c)) return false;
-    burst(b);
-    finish(b);
+    explodeDrifting(b);
+    startDying(b);
     return true;
 }
 
@@ -68,11 +45,8 @@ bool burstIfDestroyed(Behaviour* b, const Collider* c) {
 // ---- Nets ----
 
 Behaviour* makeStrand(Behaviour* owner, Behaviour* from, Behaviour* to) {
-    constexpr u32 Name = 0x716ee;
-    Strand* s = newFoe<Strand>(address::stepStrand, Name);
-    Ptr<Object> o = takeObject();
-    setName(o->name, Name);
-    connect(s, o);
+    Strand* s = newFoe<Strand>(address::stepStrand, 0x716ee, EnemyModel);
+    Ptr<Object> o = s->object;
     wearModel(o, copyModel(&at<ModelDef>(0x84618)));  // a copy, for its corners move
     o->pos = {0, 0, 0x40};
     o->angle = noRotation;
@@ -83,7 +57,7 @@ Behaviour* makeStrand(Behaviour* owner, Behaviour* from, Behaviour* to) {
     s->from = from;
     s->to = to;
     net->strands++;
-    attach(s, from);
+    addChild(from, s);
     return s;
 }
 
@@ -115,7 +89,7 @@ void stepStrand(Strand* s) {
         net->strands--;
         if (s->state == Tied) net->tied--;
         dropModelCopy(o->anim.model);
-        finish(s);
+        startDying(s);
         return;
     }
 
@@ -123,8 +97,8 @@ void stepStrand(Strand* s) {
     Local<Vec> way;
     *way = s->to->object->world - s->from->object->world;
     turnBack(way.get(), way.get(), matrixOf(o->parent));
-    m->turn.y = angleOf(way->x, way->z) - o->angle.y;
-    m->turn.x = -angleOf(way->y, rootOf(way->z * way->z + way->x * way->x)) - o->angle.x;
+    m->turn.y = arcTangent(way->x, way->z) - o->angle.y;
+    m->turn.x = -arcTangent(way->y, squareRoot(way->z * way->z + way->x * way->x)) - o->angle.x;
     s->distance = lengthOf(*way);
 
     switch (s->state) {
@@ -139,7 +113,7 @@ void stepStrand(Strand* s) {
                 clearHits(c);
                 setReach(s, c, 0);
             }
-            setReach(s, c, s->reach + min(((s->distance - s->reach) << 7) / 0x80, 0xc0));
+            setReach(s, c, s->reach + std::min(((s->distance - s->reach) << 7) / 0x80, 0xc0));
             if (s->reach >= s->distance) {
                 fromOrders |= StrandArrived;
                 net->tied++;
@@ -177,7 +151,7 @@ Behaviour* spawnIris() {
 }
 
 Behaviour* makeIris(const Vec* pos, i32 pitch, i32 yaw, i32 speed, i32 brakeDistance) {
-    Iris* iris = newSpriteFoe<Iris>(address::stepIris, 0x716f5, 0x84b90);
+    Iris* iris = newSpriteFoe<Iris>(address::stepIris, 0x716f5, &at<SpriteDef>(0x84b90));
     iris->brakeDistance = brakeDistance;
     Ptr<Object> o = iris->object;
     o->pos = {pos->x, pos->y, camera.z + pos->z};
@@ -185,7 +159,7 @@ Behaviour* makeIris(const Vec* pos, i32 pitch, i32 yaw, i32 speed, i32 brakeDist
     Ptr<Motion> m = giveMotion(o, 0x4fa);
     m->ownSpeed.z = speed;
     giveCollider(o, 0x1f31, 0xa3, 0x199);
-    return addToMission(iris);
+    return addToWorld(iris);
 }
 
 void stepIris(Iris* iris) {
@@ -194,10 +168,10 @@ void stepIris(Iris* iris) {
     Ptr<Motion> m = o->motion;
     Ptr<Collider> c = o->colliders;
     if (o->world.z < camera.z) {
-        finish(iris);
+        startDying(iris);
         return;
     }
-    if (isHit(c)) c->flagBytes[2] &= ~AnyHit;
+    if (isHit(c)) forgetHit(c);
     if (burstIfDestroyed(iris, c)) return;
 
     switch (iris->state) {
@@ -216,7 +190,7 @@ void stepIris(Iris* iris) {
             break;
         case Opening:
             if (hasEnded(m)) {
-                shootWith(iris, &at<Gun>(0x76064));
+                fire(iris, &at<Gun>(0x76064));
                 o->angle = {0, 0, 0};
                 m->accel.z = 0x3200;
                 playSequence(o, 2);
@@ -225,7 +199,7 @@ void stepIris(Iris* iris) {
             break;
         case Leaving:
             if (m->ownSpeed.z > 0x6400) m->accel.z = 0;
-            if (ahead(o) > 0xc800) finish(iris);
+            if (ahead(o) > 0xc800) startDying(iris);
             break;
     }
 }
@@ -244,7 +218,7 @@ Behaviour* spawnStarfish() {
 }
 
 Behaviour* makeStarfish(const Vec* pos, i32 speed, i32 delay, i32 rest) {
-    Starfish* fish = newSpriteFoe<Starfish>(address::stepStarfish, 0x716fa, 0x87bd0);
+    Starfish* fish = newSpriteFoe<Starfish>(address::stepStarfish, 0x716fa, &at<SpriteDef>(0x87bd0));
     Ptr<Object> o = fish->object;
     o->pos = {pos->x, pos->y, camera.z + pos->z};
     o->angle = {0, 0x8000, 0};
@@ -254,7 +228,7 @@ Behaviour* makeStarfish(const Vec* pos, i32 speed, i32 delay, i32 rest) {
     fish->time = now + delay;
     fish->speed = speed;
     fish->rest = rest;
-    return addToMission(fish);
+    return addToWorld(fish);
 }
 
 void stepStarfish(Starfish* fish) {
@@ -263,12 +237,12 @@ void stepStarfish(Starfish* fish) {
     Ptr<Motion> m = o->motion;
     Ptr<Collider> c = o->colliders;
     if (c->flagBytes[2] & 1) {
-        o->flagBytes[3] |= HitFlash;
+        flash(o);
         c->flagBytes[2] &= ~3;
     }
     // A shot throws it back: return to the old speed
     i32 lost = fish->speed + m->speed.z;
-    m->accel.z = lost > 0 ? -min((lost << 4) >> 1, 0x3200) : 0;
+    m->accel.z = lost > 0 ? -std::min((lost << 4) >> 1, 0x3200) : 0;
 
     switch (fish->state) {
         case Closed:
@@ -281,7 +255,7 @@ void stepStarfish(Starfish* fish) {
         case Opening:
             if (hasEnded(m)) {
                 clearEnded(m);
-                shootWith(fish, &at<Gun>(0x76094));
+                fire(fish, &at<Gun>(0x76094));
                 m->accel.z = 0xc80;
                 fish->time = now + 0x3333;
                 fish->state = Open;
@@ -303,8 +277,8 @@ void stepStarfish(Starfish* fish) {
             break;
     }
     bool destroyed = isDestroyed(c);
-    if (destroyed) burst(fish);
-    if (destroyed || ahead(o) < 0xa00) finish(fish);
+    if (destroyed) explodeDrifting(fish);
+    if (destroyed || ahead(o) < 0xa00) startDying(fish);
 }
 
 // ---- Jellyfish: lays rows of mines with webs between them ----
@@ -321,7 +295,7 @@ Behaviour* spawnJellyfish() {
 }
 
 Behaviour* makeJellyfish(const Vec* pos, i32 roll, i32 rows, i32 gap) {
-    Jellyfish* jelly = newSpriteFoe<Jellyfish>(address::stepJellyfish, 0x71702, 0x84dd0);
+    Jellyfish* jelly = newSpriteFoe<Jellyfish>(address::stepJellyfish, 0x71702, &at<SpriteDef>(0x84dd0));
     Ptr<Object> o = jelly->object;
     o->angle = {0, 0, roll + 0x8000};
     i32 rowGap = (gap * 0x5a82) >> 15;  // the mines lie on a square grid that stands on a corner
@@ -339,7 +313,7 @@ Behaviour* makeJellyfish(const Vec* pos, i32 roll, i32 rows, i32 gap) {
     jelly->gap = gap;
     jelly->unknown18 = 1;
     jelly->time = now + TwoSeconds;
-    return addToMission(jelly);
+    return addToWorld(jelly);
 }
 
 static void layRow(Jellyfish* jelly) {
@@ -396,14 +370,14 @@ void stepJellyfish(Jellyfish* jelly) {
                 playSequence(o, 0);
                 jelly->time = now + TwoSeconds;
             }
-            if (ahead(o) < 0xf00) finish(jelly);
+            if (ahead(o) < 0xf00) startDying(jelly);
             return;
     }
 }
 
 Behaviour* makeJellyMine(Behaviour* jelly, Behaviour* neighbour, Behaviour* neighbour2, i32 interval, i32 column,
                          i32 gap, i32 strength) {
-    JellyMine* mine = newSpriteFoe<JellyMine>(address::stepJellyMine, 0x71708, 0x84e2c);
+    JellyMine* mine = newSpriteFoe<JellyMine>(address::stepJellyMine, 0x71708, &at<SpriteDef>(0x84e2c));
     Ptr<Object> o = mine->object;
     o->pos = jelly->object->world;
     o->angle = jelly->object->worldAngle;
@@ -415,7 +389,7 @@ Behaviour* makeJellyMine(Behaviour* jelly, Behaviour* neighbour, Behaviour* neig
     mine->neighbours[1] = neighbour2;
     mine->gap = gap;
     mine->time = now + magnitude(column) * interval;
-    return addToMission(mine);
+    return addToWorld(mine);
 }
 
 void stepJellyMine(JellyMine* mine) {
@@ -436,9 +410,9 @@ void stepJellyMine(JellyMine* mine) {
                 mine->state = InPlace;
             }
         } else if (mine->state == InPlace && ahead(o) < 0x200)
-            finish(mine);
+            startDying(mine);
     }
-    stepParts(mine);
+    runBehaviours(mine->children);
 }
 
 FLY_VAR(ModelDef, webModel, 0x851ac);
@@ -450,11 +424,8 @@ void listWebPictures() {
 }
 
 Behaviour* makeJellyWeb(Behaviour* mine, Behaviour* other, i32 side, i32 gap) {
-    constexpr u32 Name = 0x7170e;
-    JellyWeb* web = newFoe<JellyWeb>(address::stepJellyWeb, Name);
-    Ptr<Object> o = takeObject();
-    setName(o->name, Name);
-    connect(web, o);
+    JellyWeb* web = newFoe<JellyWeb>(address::stepJellyWeb, 0x7170e, EnemyModel);
+    Ptr<Object> o = web->object;
     wearModel(o, &webModel);
     o->pos = {0x16a, side ? 0x16a : -0x16a, 0};
     o->angle = {0, 0, side ? 0x2000 : -0x2000};
@@ -469,12 +440,12 @@ Behaviour* makeJellyWeb(Behaviour* mine, Behaviour* other, i32 side, i32 gap) {
     listWebPictures();
     cyclePictures(webPictures(), &webModel.meshes->detail[0].quads->texture, WebPictureCount);
     o->flags2 = 0x28;
-    attach(web, mine);
+    addChild(mine, web);
     return web;
 }
 
 void stepJellyWeb(JellyWeb* web) {
-    if (isGone(web->mine) || isGone(web->other)) finish(web);
+    if (isGone(web->mine) || isGone(web->other)) startDying(web);
 }
 
 // ---- The boss ----
@@ -496,7 +467,7 @@ static Ptr<Collider> giveGunCollider(Object* o, i32 x) {
 }
 
 Behaviour* makeBoss(const Vec* pos, i32 distance) {
-    Boss* boss = newSpriteFoe<Boss>(address::stepBoss, 0x71713, 0x7b7f0);
+    Boss* boss = newSpriteFoe<Boss>(address::stepBoss, 0x71713, &at<SpriteDef>(0x7b7f0));
     Ptr<Object> o = boss->object;
     o->pos = {pos->x, pos->y, camera.z + pos->z};
     o->angle = {0, 0x8000, 0};
@@ -518,7 +489,7 @@ Behaviour* makeBoss(const Vec* pos, i32 distance) {
 }
 
 static void fireBothGuns(Boss* boss) {
-    for (u32 i = 0; i < 2; i++) shootWith(boss, &at<Gun>(BossGuns) + i);
+    for (u32 i = 0; i < 2; i++) fire(boss, &at<Gun>(BossGuns) + i);
     boss->time = now + 0x2aaa;
 }
 
@@ -539,18 +510,13 @@ void stepBoss(Boss* boss) {
     if (isDestroyed(c)) {
         for (auto& gun : boss->gunColliders) {
             o->colliders = gun;
-            freeCollider(&o->colliders);
+            dropCollider(&o->colliders);
         }
         o->colliders = c;
         // The gates outlive it until the last enemy they let out is gone
-        for (Ptr<Behaviour> gate = boss->children; gate;) {
-            Ptr<Behaviour> next = Ptr<Behaviour>::at(gate->node.next.a);
-            unlink(&gate->node);
-            addBehaviour(gate);
-            gate = next;
-        }
+        releaseChildren(boss);
         blowUp(boss, &at<Blast>(BossEnd));
-        stepParts(boss);
+        runBehaviours(boss->children);
         return;
     }
     clearHits(c);
@@ -560,8 +526,7 @@ void stepBoss(Boss* boss) {
         if (ahead(o) < boss->distance + 0x280) {
             m->speed.z = 0;
             boss->state = Fighting;
-            for (Ptr<Node> n = Ptr<Node>::at(boss->children.a); n; n = n->next)
-                reinterpret_cast<Behaviour*>(n.get())->flags |= 0x100;
+            for (Behaviour* gate = boss->children; gate; gate = nextOf(gate)) gate->flags |= 0x100;
             Throttle* t = throttleOfPlayer();
             t->flags = 0x61;
             t->target = 0;
@@ -582,19 +547,16 @@ void stepBoss(Boss* boss) {
             i32 missing = m->speed.x > 0 ? wanted - m->speed.x : -wanted - m->speed.x;
             m->accel.x += (missing - 0xc80 + randomBelow(0x1900)) << 2;
         }
-        o->angle.x = m->speed.y * 0xb6 / 0x280;
-        o->angle.y = 0x8000 - m->speed.x * 0xb6 / 0x380;
+        o->angle.x = m->speed.y * Degree / 0x280;
+        o->angle.y = 0x8000 - m->speed.x * Degree / 0x380;
         o->angle.z = (o->angle.y - 0x8000) >> 1;
     }
-    stepParts(boss);
+    runBehaviours(boss->children);
 }
 
 Behaviour* makeBossGate(Boss* boss, BossGateDef* def) {
-    constexpr u32 Name = 0x71719;
-    BossGate* gate = newFoe<BossGate>(address::stepBossGate, Name);
-    Ptr<Object> o = takeObject();
-    setName(o->name, Name);
-    connect(gate, o);
+    BossGate* gate = newFoe<BossGate>(address::stepBossGate, 0x71719);
+    Ptr<Object> o = gate->object;
     SpriteDef* sprite = nullptr;
     switch (def->kind) {
         case BossGateDef::MantaRay:
@@ -619,7 +581,7 @@ Behaviour* makeBossGate(Boss* boss, BossGateDef* def) {
     gate->def = def;
     gate->size = gate->fullSize;
     gate->time = now + 0x12c0000;
-    attach(gate, boss);
+    addChild(boss, gate);
     return gate;
 }
 
@@ -664,9 +626,9 @@ void stepBossGate(BossGate* gate) {
             }
             break;
         case Growing:  // the next enemy
-            if (c->flagBytes[2] & Touched) o->flagBytes[3] |= HitFlash;
+            if (isTouched(c)) flash(o);
             if (isDestroyed(c)) {
-                burst(gate);
+                explodeDrifting(gate);
                 gate->size = 0;
                 c->health = 0x666;
             }
@@ -674,7 +636,7 @@ void stepBossGate(BossGate* gate) {
             if (gate->size >= gate->fullSize) gate->state = Ready;
             break;
         case Orphaned:
-            if (gate->alive == 0) finish(gate);
+            if (gate->alive == 0) startDying(gate);
             break;
     }
     setSize(o, gate->size);

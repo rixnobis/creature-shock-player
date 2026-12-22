@@ -1,7 +1,6 @@
 #include "autopilot.h"
 
 #include <algorithm>
-#include <cstdlib>
 #include <map>
 
 #include "hits.h"
@@ -11,7 +10,6 @@ namespace fly {
 
 namespace {
 
-constexpr u32 LastTrack = 0x8a8bc;
 constexpr int Enemies = 1;  // their list of colliders
 
 // Whether the end of the canyon can be reached from here.
@@ -39,13 +37,13 @@ Aim courseInSpace(const Vec& at) {
         const Vec& w = k.object->world;
         i32 dx = w.x - at.x, dy = w.y - at.y, dz = w.z - at.z;
         if (dz < -500 || dz > 60000) continue;
-        i32 across = std::abs(dx) + std::abs(dy);
-        if (dz < 5000 && std::max(std::abs(dx), std::abs(dy)) < k.radius + 900) {
+        i32 across = magnitude(dx) + magnitude(dy);
+        if (dz < 5000 && std::max(magnitude(dx), magnitude(dy)) < k.radius + 900) {
             awayX += dx > 0 ? -1 : 1;
             awayY += dy > 0 ? -1 : 1;
         }
         if (!(k.flags & TakesDamage) || dz < 3500) continue;
-        if (std::abs(w.x) > view.halfWidth + 500 || std::abs(w.y) > view.halfHeight + 500) continue;
+        if (magnitude(w.x) > view.halfWidth + 500 || magnitude(w.y) > view.halfHeight + 500) continue;
         if (i32 cost = dz + across * 2; cost < best) {
             best = cost;
             c = {w.x, w.y, true};
@@ -67,10 +65,10 @@ Aim courseInCanyon(const Vec& at, Detour& d) {
     if (!t) return {at.x, at.y, false};
     const Track* next = leadsOut(t->next[0], known) ? t->next[0] : t->next[1];
     if (!next) next = t->next[0];
-    const bool atFork = (t->flags & 3) == 1;
+    const bool atFork = isFork(t);
     Vec goal = t->pos;
     if (next && (atFork || at.z > t->pos.z - 2000)) goal = next->pos;
-    if (next && (next->flags & 3) == 1) goal.x += (leadsOut(next->next[0], known) ? -1 : 1) * 2500;
+    if (next && isFork(next)) goal.x += (leadsOut(next->next[0], known) ? -1 : 1) * 2500;
     // Something stands in the way: around it, first on one side, then on the other.
     if (at.z > d.farthest + 200 || at.z < d.farthest - 20000) {
         if (at.z > d.farthest + 280) d.tries = 0;
@@ -88,7 +86,7 @@ Aim courseInCanyon(const Vec& at, Detour& d) {
         const Collider& k = *reinterpret_cast<Collider*>(n.get());
         if (!k.object) continue;
         i32 dx = k.object->world.x - at.x, dy = k.object->world.y - at.y, dz = k.object->world.z - at.z;
-        if (dz < 0 || dz > 5000 || std::abs(dx) > k.radius + 700 || std::abs(dy) > k.radius + 700) continue;
+        if (dz < 0 || dz > 5000 || magnitude(dx) > k.radius + 700 || magnitude(dy) > k.radius + 700) continue;
         c.y = at.y + (dy > 0 ? -2000 : 2000);
         c.x += dx > 0 ? -800 : 800;
     }

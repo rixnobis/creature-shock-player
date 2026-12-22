@@ -33,13 +33,13 @@
     <ClInclude Include="..\..\src\fly\foes1a.h">
       <Filter>Flying missions</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\src\fly\foes1a_tools.h">
-      <Filter>Flying missions</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\src\fly\foes1b.h">
       <Filter>Flying missions</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\fly\foes2.h">
+      <Filter>Flying missions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\foes_tools.h">
       <Filter>Flying missions</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\fly\functions.h">

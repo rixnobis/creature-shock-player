@@ -111,11 +111,10 @@ FLY_VAR(Ptr<Track>, wayNotTaken, 0x75b8f);
 FLY_VAR(Pool, overlayPool, 0x76a3c);
 FLY_VAR(Ptr<Node>, overlay, 0x76a50);
 
-// Copies one of the program's names into an object or a behaviour.
-inline void copyName(char* to, u32 name) {
-    const u8* from = mem + name;
-    while ((*to++ = char(*from++))) {
-    }
-}
+constexpr i32 FullShield = 0x2000;
+constexpr u32 LastTrack = 0x8a8bc;  // the piece at the end of the canyon
+
+// Lets the ship go as far as the nearer of two opposite walls, less a margin.
+void setRoom(const TrackShape& shape);
 
 }  // namespace fly

@@ -9,7 +9,6 @@ namespace {
 
 constexpr Fn StepShieldDisplay = address::stepShieldDisplay;
 constexpr Fn DrawFixedSprite = address::drawAsOverlay;
-constexpr i32 FullShield = 0x2000;
 constexpr i32 ShieldPerLevel = 0x333;
 constexpr i32 Levels = 10;
 constexpr i32 RechargeTime = 0x8000;
@@ -53,8 +52,7 @@ ShieldDisplay* makeShieldDisplay(Collider* shield) {
 
     Object* o = newObject();
     copyName(o->name, 0x7179c);
-    d->object = o;
-    o->behaviour = d;
+    connect(d, o);
     o->flags = 0x10002000;
     o->draw = DrawFixedSprite;
     o->anim.def = &shieldSprite;

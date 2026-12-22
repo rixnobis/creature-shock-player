@@ -12,8 +12,6 @@ constexpr i32 QuarterTurn = 0x4000;
 // Product of two numbers with 15 bits behind the point.
 i32 times(i32 a, i32 b) { return a * b >> 15; }
 
-i32 magnitude(i32 v) { return v < 0 ? -v : v; }
-
 template <class T>
 Ptr<T> element(Ptr<T> array, i32 i) {
     return Ptr<T>::at(array.a + i * sizeof(T));
@@ -310,7 +308,7 @@ i32 shrinkTo15Bits(const Vec* v, Vec* out) {
 // The vector of length 1.0 (0x8000) in the same direction.
 void normalize(const Vec* v, Vec* out) {
     shrinkTo15Bits(v, out);
-    u32 length = squareRoot(out->x * out->x + out->y * out->y + out->z * out->z);
+    u32 length = squareRoot(dot(*out, *out));
     i32 scale = length ? 0x10000000 / length : 0;
     *out = {out->x * scale >> 13, out->y * scale >> 13, out->z * scale >> 13};
 }

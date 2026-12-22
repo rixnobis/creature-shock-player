@@ -1,10 +1,11 @@
 // The fishermen of the first mission. One in the middle and a few around him fly in a slowly turning ring, stretch
 // strands of net between them and drift towards the ship.
-#include "foes1a_tools.h"
+#include <algorithm>
+
+#include "foes1a.h"
+#include "foes_tools.h"
 
 namespace fly {
-
-using namespace foes1a;
 
 template <class T>
 using PerKind = T[2];
@@ -16,20 +17,22 @@ FLY_VAR(PerKind<i32>, arriveSequence, 0x7604c);
 FLY_VAR(PerKind<i32>, restSequence, 0x76054);
 FLY_VAR(PerKind<Ptr<Gun>>, fishermanGun, 0x7605c);
 
+FLY_VAR(Vec, origin, 0x754e4);
+
 constexpr i32 Radian = 0x28be;       // 16 bits a turn
 constexpr i32 NearAngle = 0x16c;     // 2 degrees
 constexpr i32 MaxWalkSpeed = 0xa00;  // of a man on his way to his place
 
 static Fisherman* firstMan(const Fishnet* net) { return static_cast<Fisherman*>(net->children.get()); }
-static Fisherman* nextMan(Fisherman* man) { return static_cast<Fisherman*>(nextOf(man)); }
+static i32 smallAngle(i32 angle) { return i16(angle); }  // -0x8000 to 0x7fff
 
 // Gives the men on the rim new places, at equal angles.
 void arrangeFishermen(Behaviour* b) {
     Fishnet* net = static_cast<Fishnet*>(b);
     i32 onRim = net->men - 1;
     i32 place = 0;
-    for (Fisherman* man = firstMan(net); man; man = nextMan(man)) {
-        if (man->flags & 1) continue;
+    for (Fisherman* man = firstMan(net); man; man = nextOf(man)) {
+        if (isGone(man)) continue;
         if (man->kind == Fisherman::Middle)
             man->goalAngle = man->goalDistance = 0;
         else if (man->kind == Fisherman::Rim) {
@@ -48,7 +51,7 @@ bool areNeighbours(Behaviour* from, Behaviour* to) {
     const Fisherman* b = static_cast<Fisherman*>(to);
     if (a == b || a->kind == Fisherman::Middle) return false;
     if (b->kind == Fisherman::Middle) return true;
-    return distanceOf(smallAngle(a->goalAngle - b->goalAngle)) < 0x560b;  // 121 degrees
+    return magnitude(smallAngle(a->goalAngle - b->goalAngle)) < 0x560b;  // 121 degrees
 }
 
 Behaviour* addRandomFishnet() {
@@ -64,7 +67,7 @@ Behaviour* addRandomFishnet() {
 
 // `roll` has no effect. `men` are those on the rim.
 Behaviour* addFishnet(Vec* place, i32, i32 men, i32 radius) {
-    Fishnet* net = create<Fishnet>(address::stepFishnet, 0x716de, 0x1004);
+    Fishnet* net = newFoe<Fishnet>(address::stepFishnet, 0x716de, 0x1004);
     Object* o = net->object;
     setSize(o, radius + 0x500);
     o->pos = {place->x, place->y, camera.z + place->z};
@@ -74,8 +77,7 @@ Behaviour* addFishnet(Vec* place, i32, i32 men, i32 radius) {
     addFisherman(net, Fisherman::Middle, 0, 0);
     for (i32 i = 0; i < men; i++) addFisherman(net, Fisherman::Rim, 0, 0);
     arrangeFishermen(net);
-    addToWorld(net);
-    return net;
+    return addToWorld(net);
 }
 
 void stepFishnet(Behaviour* b) {
@@ -86,7 +88,7 @@ void stepFishnet(Behaviour* b) {
     if (net->state == Gathering) {
         if (net->ready == net->men) {
             motion->ownSpeed.z = -0x500;
-            for (Fisherman* man = firstMan(net); man; man = nextMan(man)) man->flags |= Go;
+            for (Fisherman* man = firstMan(net); man; man = nextOf(man)) man->flags |= Go;
             net->state = Fishing;
         }
     } else if (net->state == Fishing) {
@@ -100,14 +102,13 @@ void stepFishnet(Behaviour* b) {
             motion->turnAccel.z = -std::min(motion->turn.z * 3, 0x2aaa);
     }
     if (ahead(o) < 0xa00) startDying(net);
-    stepChildren(net);
+    runBehaviours(net->children);
 }
 
 Behaviour* addFisherman(Behaviour* b, i32 kind, i32 angle, i32 distance) {
     Fishnet* net = static_cast<Fishnet*>(b);
-    Fisherman* man = create<Fisherman>(address::stepFisherman, 0x716e6, EnemyObject);
+    Fisherman* man = newSpriteFoe<Fisherman>(address::stepFisherman, 0x716e6, fishermanSprite[kind]);
     Object* o = man->object;
-    showSprite(o, fishermanSprite[kind]);
     if (flySequence[kind] != -1) playSequence(o, flySequence[kind]);
     o->pos = origin;
     o->angle = {0, 0, angle};
@@ -143,7 +144,7 @@ static void moveFisherman(Fisherman* man, i32& turn, i32& way) {
     Motion* motion = o->motion;
     const Vec& p = o->pos;
     man->angle = arcTangent(p.x, -p.y);
-    man->distance = squareRoot(p.x * p.x + p.y * p.y + p.z * p.z);
+    man->distance = lengthOf(p);
     turn = smallAngle(man->goalAngle - man->angle);
     way = man->goalDistance - man->distance;
     motion->ownSpeed.y = -clamp(way, -MaxWalkSpeed, MaxWalkSpeed);
@@ -152,7 +153,7 @@ static void moveFisherman(Fisherman* man, i32& turn, i32& way) {
 
     // His feet should point to the middle. While they do not, he turns, and flies slower.
     i32 lean = smallAngle(man->angle - o->angle.z);
-    if (distanceOf(lean) <= NearAngle) return;
+    if (magnitude(lean) <= NearAngle) return;
     i32 slower = cosine(lean);
     // Meant to ask whether he turns the right way already, but it compares the speed itself with 0 or 1.
     if (motion->turn.z == (lean < 0 ? 1 : 0))
@@ -175,7 +176,7 @@ void stepFisherman(Behaviour* b) {
 
     switch (man->state) {
         case Moving:
-            if (distanceOf(turn) < NearAngle && distanceOf(way) < 0x100) {
+            if (magnitude(turn) < NearAngle && magnitude(way) < 0x100) {
                 if (arriveSequence[kind] != -1) playSequence(o, arriveSequence[kind]);
                 man->state = Arriving;
             }
@@ -189,14 +190,14 @@ void stepFisherman(Behaviour* b) {
             }
             break;
         case Untying:  // strands to men who are no neighbours any more
-            for (Fisherman* other = firstMan(net); other; other = nextMan(other))
+            for (Fisherman* other = firstMan(net); other; other = nextOf(other))
                 if (!areNeighbours(man, other))
                     if (Behaviour* strand = strandBetween(man, other)) strand->flags |= Leave;
             man->state = Tying;
             break;
         case Tying: {  // one strand at a time
             Fisherman* other = firstMan(net);
-            while (other && !(areNeighbours(man, other) && !areTied(man, other))) other = nextMan(other);
+            while (other && !(areNeighbours(man, other) && !areTied(man, other))) other = nextOf(other);
             if (!other)
                 man->state = Resting;
             else if (Behaviour* strand = makeStrand(net, man, other)) {
@@ -232,10 +233,10 @@ void stepFisherman(Behaviour* b) {
         releaseChildren(man);
         net->men--;
         if (man->state > Arriving) net->ready--;
-        burst(man);
+        explodeDrifting(man);
         startDying(man);
     }
-    stepChildren(man);
+    runBehaviours(man->children);
 }
 
 }  // namespace fly

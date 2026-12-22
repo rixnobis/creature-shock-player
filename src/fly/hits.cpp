@@ -6,7 +6,6 @@
 #include "hits.h"
 
 #include <algorithm>
-#include <cstdlib>
 
 namespace fly {
 
@@ -18,7 +17,6 @@ Collider* firstOf(i32 list) { return reinterpret_cast<Collider*>((&colliderLists
 Collider* after(const Collider* c) { return reinterpret_cast<Collider*>(c->node.next.get()); }
 
 i32& axisOf(Vec& v, int i) { return (&v.x)[i]; }
-i32 dot(const Vec& a, const Vec& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
 Vec placeOf(Collider* c) {
     Object* o = c->object;
@@ -26,9 +24,7 @@ Vec placeOf(Collider* c) {
     if (c->offset.x || c->offset.y || c->offset.z) {
         Local<Vec> turned;
         turn(&c->offset, turned.get(), worldMatrix(o));
-        v.x += turned->x;
-        v.y += turned->y;
-        v.z += turned->z;
+        v += *turned;
     }
     return v;
 }
@@ -142,11 +138,11 @@ bool testPair(Collider* a, i32 listA, Collider* b, i32 listB) {
     c->a = {a, a->object, placeOf(a)};
     c->b = {b, b->object, placeOf(b)};
     Vec& offset = c->offset;
-    offset = {c->b.at.x - c->a.at.x, c->b.at.y - c->a.at.y, c->b.at.z - c->a.at.z};
+    offset = c->b.at - c->a.at;
 
     // First the spheres around both.
     const u32 reach = a->radius + b->radius;
-    auto beyond = [&](i32 v) { return u32(v < 0 ? -v : v) > reach; };
+    auto beyond = [&](i32 v) { return u32(magnitude(v)) > reach; };
     if (beyond(offset.x) || beyond(offset.y) || beyond(offset.z)) return false;
     const u32 squared = dot(offset, offset);
     if (reach * reach < squared) return false;
@@ -241,7 +237,7 @@ void applyWallHit(Collider* c, WallHit* hit) {
     c->flags |= HitWall;
     if (c->flags & TakesDamage) {
         c->flags |= Damaged;
-        c->health = std::abs(hit->speed) * 0xf5 >> 15;  // here it is the damage done by the wall
+        c->health = magnitude(hit->speed) * 0xf5 >> 15;  // here it is the damage done by the wall
         if (Collider* own = o->colliders) {
             own->health -= c->health;
             if (own->health < 1) {
@@ -261,14 +257,11 @@ void applyWallHit(Collider* c, WallHit* hit) {
     const i32 towards = dot(n, m->speed) >> 15;
     Local<Vec> change;
     *change = {n.x * towards >> 13, n.y * towards >> 13, n.z * towards >> 13};
-    Vec* speed = &m->speed;
-    if (m->flags & 0x20) {
+    if (m->flags & AlongOwnAxes) {
         turnBack(change.get(), change.get(), worldMatrix(o));
-        speed = &m->ownSpeed;
-    }
-    speed->x -= change->x;
-    speed->y -= change->y;
-    speed->z -= change->z;
+        m->ownSpeed -= *change;
+    } else
+        m->speed -= *change;
 }
 
 // The shape of a wall collider is the variable that tells in which piece of the canyon its object is.
@@ -277,8 +270,7 @@ WallHit* touchesTrack(Collider* c) {
     if (!track) return nullptr;
     const u32 walls = at<u32>(track->shape->unknown0[12]);
     if (!walls) return nullptr;
-    const Vec& world = c->object->world;
-    const Vec place = {world.x - track->pos.x, world.y - track->pos.y, world.z - track->pos.z};
+    const Vec place = c->object->world - track->pos;
     return touchesWalls(&place, &at<WallPlane>(walls), c);
 }
 

@@ -13,17 +13,11 @@ constexpr Fn StepShot = address::stepShot, StepExplosion = address::stepExplosio
 // Names of objects, eight bytes at most, are in the program.
 constexpr u32 ShotName = 0x717a4, ExplosionName = 0x717ac, AttachedExplosionName = 0x717b2, SparkName = 0x717b9,
               WreckName = 0x717bf;
-void setName(char* name, u32 from) { strcpy(name, &at<char>(from)); }
 
 Behaviour* namedBehaviour(Fn step, u32 size, u32 name) {
     Ptr<Behaviour> b = newBehaviour(step, size, 0);
-    setName(b->name, name);
+    copyName(b->name, name);
     return b;
-}
-
-void join(Behaviour* b, Ptr<Object> o) {
-    b->object = o;
-    o->behaviour = b;
 }
 
 void addToWorld(Behaviour* b) {
@@ -36,8 +30,8 @@ Shot* newShot(Behaviour* shooter, const Projectile* p, const Vec* at, const Vec*
     shot->shooter = shooter->object;
 
     Ptr<Object> o = newObject();
-    setName(o->name, ShotName);
-    join(shot, o);
+    copyName(o->name, ShotName);
+    connect(shot, o);
     if (isModel) {
         o->flags = 0x109002;
         o->anim.model = p->model;
@@ -65,8 +59,8 @@ Behaviour* newExplosion(const Vec* at, i32 radius, u32 name, u32 motionFlags) {
     nextIsSilent = 0;
     Behaviour* b = namedBehaviour(StepExplosion, sizeof(Behaviour), name);
     Ptr<Object> o = newObject();
-    setName(o->name, ExplosionName);
-    join(b, o);
+    copyName(o->name, ExplosionName);
+    connect(b, o);
     o->flags = 0x2e000;
     o->draw = DrawSprite;
     o->anim.def = &explosionSprite;
@@ -88,15 +82,13 @@ Behaviour* fire(Behaviour* shooter, Weapon* weapon) {
     Local<Vec> at, angle, speed;
     objectMatrix = worldMatrix(from);
     turn(&weapon->muzzle, at.get(), objectMatrix.get());
-    at->x += from->world.x;
-    at->y += from->world.y;
-    at->z += from->world.z;
+    *at += from->world;
 
     const u8 flags = weapon->flagBytes[0];
     if (!(flags & Weapon::NoSpeed) || flags & Weapon::Straight) {
         if (flags & Weapon::AtShip) {
             // The two angles are the wrong way round, x is up and down everywhere else: such a shot goes astray.
-            const Vec d = {target->world.x - at->x, target->world.y - at->y, target->world.z - at->z};
+            const Vec d = target->world - *at;
             const i32 level = squareRoot(d.z * d.z + d.x * d.x);
             angle->y = -arcTangent(d.y, level);
             angle->x = arcTangent(d.x, d.z);
@@ -221,12 +213,8 @@ Behaviour* attachedSparkFromHit(Behaviour* b) {
     Object *spark = s->object, *o = b->object;
     unlink(&spark->node);
     spark->parent = nullptr;
-    spark->pos.x -= o->world.x;
-    spark->pos.y -= o->world.y;
-    spark->pos.z -= o->world.z;
-    spark->angle.x -= spark->worldAngle.x;
-    spark->angle.y -= spark->worldAngle.y;
-    spark->angle.z -= spark->worldAngle.z;
+    spark->pos -= o->world;
+    spark->angle -= spark->worldAngle;
     link(&o->children, &spark->node);
     spark->parent = o;
     return s;
@@ -234,7 +222,7 @@ Behaviour* attachedSparkFromHit(Behaviour* b) {
 
 Behaviour* sparkAt(const Vec* at, const Vec* angle) {
     Ptr<Object> o = newObject();
-    setName(o->name, SparkName);
+    copyName(o->name, SparkName);
     o->flags = 0x10e002;
     o->draw = DrawModel;
     o->anim.model = &sparkModel;
@@ -259,8 +247,7 @@ Behaviour* blowUp(Behaviour* b, Blast* script) {
     if (b->size < sizeof(Wreck)) {
         w = static_cast<Wreck*>(namedBehaviour(StepWreck, sizeof(Wreck), WreckName));
         w->flags = b->flags;
-        w->object = o;
-        o->behaviour = w;
+        connect(w, o);
         w->children = b->children;  // the wreck keeps the pointer to the first child, which goes right after
         b->object = nullptr;
         dropChildren();
@@ -269,7 +256,7 @@ Behaviour* blowUp(Behaviour* b, Blast* script) {
     } else {
         w = static_cast<Wreck*>(b);
         w->step = StepWreck;
-        setName(w->name, WreckName);
+        copyName(w->name, WreckName);
         dropChildren();
         if (o) dropCollider(&o->colliders);
     }
@@ -323,9 +310,7 @@ void stepWreck(Wreck* w) {
             }
             case Blast::Drifting:
                 turn(at.get(), at.get(), worldMatrix(body));
-                at->x += body->world.x;
-                at->y += body->world.y;
-                at->z += body->world.z;
+                *at += body->world;
                 count(driftingExplosionAt(at.get(), size));
                 break;
             case Blast::Spark:  // at a place in the world: the body's is not added

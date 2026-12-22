@@ -7,6 +7,13 @@ namespace fly {
 struct Vec {
     i32 x, y, z;
 };
+inline Vec operator+(const Vec& a, const Vec& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+inline Vec operator-(const Vec& a, const Vec& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+inline Vec& operator+=(Vec& a, const Vec& b) { return a = a + b; }
+inline Vec& operator-=(Vec& a, const Vec& b) { return a = a - b; }
+inline i32 dot(const Vec& a, const Vec& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline i32 magnitude(i32 v) { return v < 0 ? -v : v; }
+
 struct Matrix {
     i32 m[3][3];  // 1.0 = 0x7fff, shifts by 15
 };
