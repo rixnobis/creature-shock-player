@@ -75,7 +75,8 @@ class Scene {
     }
     // Was it hit by a shot, or by the bomb? `depth` is the z at which the picture has its own size; 0 when the
     // game leaves the depth out of the test.
-    bool hit(Enemy& e, double depth);
+    double depth_ = 0;
+    bool hit(Enemy& e);
     void remove(Enemy& e) {
         e.z = GONE;
         left_--;
@@ -93,6 +94,7 @@ class Scene {
   private:
     bool shield_ = false;
     int banging_ = 0;
+    void findNearest(int x, int y);
     std::vector<Image> bang_, greenBang_;
     Image shot_[3], enemyShot_[3];
 
@@ -134,11 +136,11 @@ void Scene::arrivals(uint32_t table, int count, int health, int shown) {
     }
 }
 
-bool Scene::hit(Enemy& e, double depth) {
+bool Scene::hit(Enemy& e) {
     const Anim& a = anims_[(size_t)e.anim];
     if (e.frame < 0 || e.frame >= (int)a.frames.size()) return false;
     const Image& i = a.frames[(size_t)e.frame];
-    float scale = depth != 0 ? a.scale * (float)(depth / e.z) : a.scale;
+    float scale = depth_ != 0 ? a.scale * (float)(depth_ / e.z) : a.scale;
     bool hit = false;
     for (Shot& s : shots_) {
         if (s.z == GONE || e.z > s.z || s.z - 300 >= e.z) continue;
@@ -171,6 +173,28 @@ void Scene::explode(int x, int y, int z, bool green, float scale) {
             banging_++;
             return;
         }
+}
+
+void Scene::findNearest(int x, int y) {
+    level_.aim = false;
+    int best = 1 << 30;
+    for (const Enemy& e : enemies_) {
+        const Anim& a = anims_[(size_t)std::max(0, e.anim)];
+        if (e.z == GONE || e.z >= best || e.frame < 0 || e.frame >= (int)a.frames.size()) continue;
+        const Image& i = a.frames[(size_t)e.frame];
+        float scale = depth_ != 0 ? a.scale * (float)(depth_ / e.z) : a.scale;
+        int nearest = 1 << 30;
+        for (int py = 0; py < i.h; py++)
+            for (int px = 0; px < i.w; px++) {
+                int d = (px - i.w / 2) * (px - i.w / 2) + (py - i.h / 2) * (py - i.h / 2);
+                if (d >= nearest || i.at(px, py) == 0) continue;
+                nearest = d;
+                level_.aimX = e.x + (int)((px - i.ax) * scale) - x;
+                level_.aimY = e.y + (int)((py - i.ay) * scale) - y;
+            }
+        best = e.z;
+        level_.aim = true;
+    }
 }
 
 // A black line under the feet, 70% of the picture's width.
@@ -305,6 +329,7 @@ void Scene::run() {
             if (*i.z != GONE) i.draw();
         level_.drawHud(0);
         host_.scr.draw(level_.sprites.cursor[shield_ ? 45 : 40], x - viewX_, y - viewY_);
+        findNearest(x, y);
         host_.show();
     }
     host_.endFlash();
@@ -314,6 +339,7 @@ void Scene::run() {
     else
         host_.scr.clear();
     level_.fight = 0;
+    level_.aim = false;
 }
 
 // ---- 500: the dock, with soldiers climbing in ----
@@ -333,6 +359,7 @@ class Dock : public Scene {
             anim(std::string("A1_") + n, near_);
         anims_[Climb].scale = anims_[JumpIn].scale = 2;
         colours("A1", near_);
+        depth_ = 2500;
         left_ = level_.monsterShown = level_.monsterShownMax = 8;
     }
 
@@ -373,7 +400,7 @@ class Dock : public Scene {
             s = 2500.0 / e.z;
             if (e.anim == Fire && e.frame == 13) shoot((int)(e.x - s * 15), (int)(e.y - s * 8), e.z);
             if (e.anim == DuckFire && e.frame == 10) shoot((int)(e.x - s * 15), (int)(e.y + s * 4), e.z);
-            if (e.anim != Fall && e.anim != FallShot && hit(e, 2500)) {
+            if (e.anim != Fall && e.anim != FallShot && hit(e)) {
                 level_.monsterShown--;
                 if (--e.health == 0) start(e, Fall);
             }
@@ -467,7 +494,7 @@ class Snappers : public Scene {
                 (e.anim == Hold && e.frame == 10))
                 hurt(1);
             if (e.anim == Shoot && e.frame == 18) shoot(e.x, e.y, e.z);
-            if (e.anim == Dying || !hit(e, 0)) continue;
+            if (e.anim == Dying || !hit(e)) continue;
             if (e.anim == Hold) {
                 start(e, LetGo);
                 continue;
@@ -510,6 +537,7 @@ class Ropes : public Scene {
         for (const char* n : {"0", "1", "2", "3", "4", "7", "8", "8A", "5", "5A", "6", "6A", "9", "9"})
             anim(std::string("MAG_") + n, near_);
         colours("MAG", near_);
+        depth_ = 2500;
         left_ = 8;
     }
 
@@ -561,7 +589,7 @@ class Ropes : public Scene {
             for (uint32_t row = 0x74d54; row < 0x74d54 + 6 * 16; row += 16)  // {animation, frame, dx, dy}
                 if (program_.at(row) == e.anim && program_.at(row, 1) == e.frame)
                     shoot((int)(e.x - s * program_.at(row, 2)), (int)(e.y - s * program_.at(row, 3)), e.z);
-            if (e.anim != Drop && e.anim != Fold && hit(e, 2500)) {
+            if (e.anim != Drop && e.anim != Fold && hit(e)) {
                 level_.monsterShown--;
                 if (--e.health == 0) start(e, e.anim >= Stop ? Drop : Fold);
             }
@@ -704,7 +732,7 @@ class Pipes : public Scene {
                     start(e, BEND[way & 3][path(p.next).way]);
                 }
             }
-            if (hit(e, 0)) {
+            if (hit(e)) {
                 level_.monsterShown--;
                 if (--e.health == 0) {
                     explode(e.x, e.y, e.z, false, 1);
@@ -786,7 +814,7 @@ class Throwers : public Scene {
                         break;
                     }
             if (e.anim == Box) e.z -= 110;
-            if (hit(e, 0)) {
+            if (hit(e)) {
                 level_.monsterShown--;
                 if (--e.health != 0) continue;
                 if (e.anim == Box) {
@@ -842,7 +870,7 @@ class Pods : public Scene {
             if (e.anim == Near) e.z -= 20;
             if (e.anim == Far) e.z += 20;
             if (e.anim == Fire && e.frame == 12) shoot(e.x, e.y, e.z);
-            if (hit(e, 0)) {
+            if (hit(e)) {
                 level_.monsterShown--;
                 if (--e.health == 0) {
                     explode(e.x, e.y, e.z, false, 1);
@@ -906,7 +934,7 @@ class Eyes : public Scene {
             if (e.anim == RightB) e.x += program_.at(SLIDE, 29 - e.frame);
             if (e.anim == ComeA || e.anim == ComeB) e.z -= 60;
             if (e.anim == Hover && (e.frame == 5 || e.frame == 20)) shoot(e.x, e.y, e.z);
-            if (hit(e, 0)) {
+            if (hit(e)) {
                 level_.monsterShown--;
                 if (--e.health == 0) {
                     explode(e.x, e.y, e.z, false, 1);

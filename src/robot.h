@@ -12,10 +12,46 @@
 //
 // In the light-gun scenes 160 100 leaves the sight where it is, and anything else moves it by the difference.
 #pragma once
+#include <cstdio>
+#include <map>
 #include <string>
 #include <vector>
 
 #include "host.h"
+#include "level.h"
+
+void writeWavHeader(FILE* f, uint32_t frames);  // 16-bit stereo at MIX_RATE
+
+// Saves every frame, and the sound that goes with it: 00001.ppm and on, sound.wav, and times.txt with when
+// each frame is shown.
+class Recorder {
+  public:
+    ~Recorder();
+    bool open(const std::string& folder);
+    void frame(Host& host);
+
+  private:
+    std::string folder_;
+    FILE* sound_ = nullptr;
+    FILE* times_ = nullptr;
+    int frame_ = 0;
+    double last_ = 0;
+    uint32_t written_ = 0;
+};
+
+// Plays by itself: skips the story, takes the way it has taken least, shoots what it sees.
+class AutoRobot : public Robot {
+  public:
+    AutoRobot(LevelRun** level, int frames, Recorder* recorder) : level_(level), frames_(frames), recorder_(recorder) {}
+    void frame(Host& host, Mouse& mouse, bool& bomb, bool& key) override;
+
+  private:
+    LevelRun** level_;
+    int frames_, frame_ = 0;
+    Recorder* recorder_;
+    std::map<std::pair<uint32_t, uint32_t>, int> taken_;
+    void walk(LevelRun& l, Mouse& m);
+};
 
 class ScriptRobot : public Robot {
   public:

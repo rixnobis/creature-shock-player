@@ -83,6 +83,10 @@ class LevelRun {
     Fmv fmv;
     std::function<void(uint32_t node)> onNode;
 
+    // In a light-gun scene: how far the nearest enemy is from the sight, for whoever plays without looking.
+    bool aim = false;
+    int aimX = 0, aimY = 0;
+
     // Shared with the light-gun scenes.
     void recharge();
     void setHud(int mode) {

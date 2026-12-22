@@ -58,6 +58,7 @@ class Host {
     void endFlash();
 
     uint32_t millis() const { return (uint32_t)(clock_ - paused_); }  // stands still while paused
+    double time() const { return clock_; }  // milliseconds
     int random();  // the game's own generator, 0-32767
     void seed(uint32_t s) { rng_ = s; }
 
