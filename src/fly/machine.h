@@ -12,6 +12,7 @@ class Machine {
     virtual void stopSounds() = 0;
     virtual void cd(int disc, int track) = 0;  // disc 0: silence
     virtual u32 mouse(int& x, int& y) = 0;     // movement since the last look, buttons: 1 left, 2 right
+    virtual void readPalette(u8* rgb) = 0;  // the one that is on the screen
     virtual void palette(const u8* rgb) = 0;
     virtual void fadeOut(const u8* rgb) = 0;
 };

@@ -1,6 +1,7 @@
 // Sprites and background pictures: their files, and how they get into the picture; the display list of a frame.
 #include <algorithm>
 #include <cstdio>
+#include <stdexcept>
 #include <string>
 
 #include "functions.h"
@@ -10,6 +11,8 @@ namespace fly {
 
 // ---- .ANL files ----
 
+[[noreturn]] static void damaged(const std::string& file) { throw std::runtime_error("damaged file: FLY/" + file); }
+
 // Reads a sprite's pictures: a count, then for each one w, h, the hot spot and the pixels, where a 0 is followed by the
 // length of a run of zeros. Always answers false.
 bool loadSprite(SpriteDef* def) {
@@ -17,15 +20,16 @@ bool loadSprite(SpriteDef* def) {
     char name[32];
     snprintf(name, sizeof(name), "%s.ANL", def->file.get());
     const File file = readFile(8, name);
-    if (file.size < 2) return false;
-    i16 count;
-    memcpy(&count, file.data, 2);
+    i16 count = 0;
+    if (file.size >= 2) memcpy(&count, file.data, 2);
+    if (count <= 0 || u32(count) != def->celCount) damaged(name);
     u8* const packed = static_cast<u8*>(allocateClear(file.size - 2));
     memcpy(packed, file.data + 2, file.size - 2);
     const u8* from = packed;
     const u8* const end = packed + file.size - 2;
     Cel* cel = def->cels;
-    for (u32 i = 0; i < u32(count); i++, cel++) {
+    for (u32 i = 0; i < def->celCount; i++, cel++) {
+        if (end - from < 8) damaged(name);
         Face* face = static_cast<Face*>(allocateClear(sizeof(Face)));
         cel->face = face;
         Image* image = static_cast<Image*>(allocateClear(sizeof(Image)));
@@ -33,9 +37,11 @@ bool loadSprite(SpriteDef* def) {
         memcpy(image, from, 8);
         from += 8;
         i32 left = image->w * image->h;
+        if (image->w <= 0 || image->h <= 0) damaged(name);
         u8* to = static_cast<u8*>(allocateClear(left));
         image->pixels = to;
-        while (left > 0 && from < end) {
+        while (left) {
+            if (from >= end) damaged(name);
             i32 run = 1;
             const u8 c = *from++;
             if (!c) run = std::min<i32>(*from++, left);
@@ -219,9 +225,9 @@ void drawSprite(const Image* image, i32 x, i32 y, u32 scale) {
 
 // `file` may come with a path; the file is looked for in the game's own place.
 i32 loadPicture(Picture* p, const char* file) {
-    const std::string path = file;
-    const File f = readFile(8, path.c_str() + path.find_last_of("/\\") + 1);
-    if (f.size < 4) return 0;
+    const std::string path = file, name = path.substr(path.find_last_of("/\\") + 1);
+    const File f = readFile(8, name.c_str());
+    if (f.size < 4) damaged(name);
     memcpy(p, f.data, 4);
     const u32 size = p->w * p->h;
     p->pixels = static_cast<u8*>(allocate(size));

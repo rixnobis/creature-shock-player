@@ -1,4 +1,4 @@
-// Colliders, shots and explosions: what only hits.cpp and shots.cpp look into.
+// Colliders, weapons, shots and explosions.
 #pragma once
 #include "functions.h"
 

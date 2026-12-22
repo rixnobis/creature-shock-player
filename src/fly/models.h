@@ -50,7 +50,7 @@ struct DrawList {
 // Drawn in the order distant, models and sprites (merged by depth), overlay. A model may ask for any of them.
 enum DrawLayer { ModelLayer, SpriteLayer, DistantLayer, OverlayLayer };
 
-// A list of planes that bounds a model for hits. `plane` holds the number of a quad until preparePlanes().
+// A list of planes that bounds a model for hits. `quad` holds the number of a quad until preparePlanes().
 #pragma pack(push, 1)
 struct BoundPlane {
     u8 kind;  // 0 ends the list

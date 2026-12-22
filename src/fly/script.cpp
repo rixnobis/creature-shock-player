@@ -198,7 +198,7 @@ bool waiting(Script* script, Ptr<u32>* at, bool fromNow) {
 void loadAssets(i32, const Asset* list) {
     for (const Asset* a = list + 1; a->kind; a++) {
         loadAsset(a);
-        markLoaded(a);  // marks it as loaded
+        markLoaded(a);
     }
 }
 

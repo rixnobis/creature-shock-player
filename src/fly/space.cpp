@@ -278,7 +278,7 @@ void setModelToCamera(const Matrix* model, const Matrix* view) {
 
 // Out of the axes of `m` into the space around them.
 void turn(const Vec* v, Vec* out, const Matrix* m) {
-    const auto [x, y, z] = *v;
+    const i32 x = v->x, y = v->y, z = v->z;
     auto along = [&](const i32* row) { return (x * (row[0] >> 7) + y * (row[1] >> 7) + z * (row[2] >> 7)) >> 8; };
     *out = {along(m->m[0]), along(m->m[1]), along(m->m[2])};
 }
@@ -292,7 +292,7 @@ void turnShifted(const Vec* v, Vec* out, const Matrix* m, i32 shift) {
 
 // Into the axes of `m`: the opposite of turn().
 void turnBack(const Vec* v, Vec* out, const Matrix* m) {
-    const auto [x, y, z] = *v;
+    const i32 x = v->x, y = v->y, z = v->z;
     auto along = [&](int column) { return (x * m->m[0][column] + y * m->m[1][column] + z * m->m[2][column]) >> 15; };
     *out = {along(0), along(1), along(2)};
 }

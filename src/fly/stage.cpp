@@ -4,6 +4,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <stdexcept>
+#include <string>
 
 namespace fly {
 namespace {
@@ -106,9 +108,12 @@ bool missionOver() {
     return stage == Asteroids && lastEnemy && (lastEnemy->flags & 1);
 }
 
+// A VOC file: a header of 0x1a bytes, then one block with its kind and its length in 24 bits.
 u8* loadSound(const char* name) {
     File file = readFile(0x13, name);
-    if (!file.size) return nullptr;
+    const u8* block = file.data + 0x1a;
+    if (file.size < 0x1e || 0x1e + (block[1] | block[2] << 8 | block[3] << 16) > i32(file.size))
+        throw std::runtime_error(std::string("damaged file: VOC/") + name);
     u8* voc = static_cast<u8*>(allocate(file.size));
     memcpy(voc, file.data, file.size);
     return voc;

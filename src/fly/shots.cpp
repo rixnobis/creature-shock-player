@@ -6,7 +6,7 @@ namespace fly {
 namespace {
 FLY_VAR(Ptr<Object>, aimedAt, 0x75388);
 FLY_VAR(Ptr<Matrix>, shooterMatrix, 0xd2b44);
-FLY_VAR(Ptr<Track>, trackOfShots, 0x76ab4);  // never set by the game: its shots fly through the walls
+FLY_VAR(Ptr<Track>, trackOfShots, 0x76ab4);  // set while a gun of the canyon fires; the player's shots fly through the walls
 FLY_VAR(u8, nextIsSilent, 0x76b54);          // the next explosion makes no sound
 FLY_VAR(u32, sparkRandom, 0x76b50);          // place in the table of random numbers
 FLY_VAR(Motion, sparkMotion, 0x76b55);       // shared by all sparks

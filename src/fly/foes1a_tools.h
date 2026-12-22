@@ -11,7 +11,7 @@ FLY_VAR(Vec, noRotation, 0x754f0);
 FLY_VAR(Vec, towardsShip, 0x75508);  // half a turn: what flies this way comes at the ship
 
 constexpr Fn DrawSprite = address::drawAsSprite;
-constexpr u32 EnemyObject = 0x5000;    // Object::flags; the kind of its colliders is in 0x3000
+constexpr u32 EnemyObject = 0x5000;    // Object::flags; 0x3000 is the number of its list of colliders
 
 inline i32 clamp(i32 v, i32 low, i32 high) { return v < low ? low : v > high ? high : v; }
 inline i32 distanceOf(i32 v) { return v < 0 ? -v : v; }

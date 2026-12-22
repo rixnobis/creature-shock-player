@@ -13,13 +13,14 @@ Heap heap;
 Heap& theHeap() { return heap; }
 
 void* allocate(u32 bytes) {
+    if (bytes > HeapEnd - HeapStart) throw std::runtime_error("flying mission: out of memory");
     u32 n = (bytes + 31) & ~15u;
     auto& l = heap.free[n];
     u32 a;
     if (l.empty()) {
         a = heap.top;
         heap.top += n;
-        if (heap.top > HeapEnd || n > HeapEnd) throw std::runtime_error("flying mission: out of memory");
+        if (heap.top > HeapEnd) throw std::runtime_error("flying mission: out of memory");
     } else {
         a = l.back();
         l.pop_back();

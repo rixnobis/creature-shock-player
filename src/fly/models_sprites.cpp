@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace fly {
@@ -28,8 +30,9 @@ i32 rollOfView() {
 }
 
 Face* pictureOf(SpriteDef* def, Cel* cel) {
-    while (!cel->face) loadSprite(def);
-    return cel->face;
+    if (!cel->face) loadSprite(def);
+    if (Face* face = cel->face) return face;
+    throw std::runtime_error(std::string("no such picture in FLY/") + def->file.get());
 }
 
 Face* copyOfPicture(const Face* picture) {

@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 
 #include "flight.h"
@@ -208,9 +209,11 @@ class Player {
     }
 
     void playFlight(int stage) {
-        if (!flightAvailable(program, data)) return;
+        if (!flightAvailable(program, data)) throw std::runtime_error("The files of the flying missions are missing.");
+        const uint32_t start = host.millis();
         bool won = runFlight(host, program, stage, settings.difficulty);
-        std::printf("flying mission %d: %s after %d s\n", stage + 1, won ? "won" : "lost", (int)(host.time() / 1000));
+        std::printf("flying mission %d: %s after %u s\n", stage + 1, won ? "won" : "lost",
+                    unsigned(host.millis() - start) / 1000);
     }
 
     void playGallery(int stage) {
@@ -264,6 +267,7 @@ class Player {
                 host.drawIdle();
                 if (std::function<void()> job = std::move(job_)) {
                     job_ = nullptr;
+                    message_.clear();
                     host.reset();
                     host.scr.clear();
                     apply();
@@ -273,6 +277,10 @@ class Player {
             } catch (Leave) {
                 host.reset();
                 save();
+            } catch (const std::runtime_error& e) {
+                host.reset();
+                message_ = e.what();
+                std::fprintf(stderr, "%s\n", e.what());
             }
         }
     }
@@ -598,6 +606,9 @@ int run(int argc, char** argv) {
         else if (action.empty() && robotFile.empty() && autoFrames == 0) p->shell();
     } catch (Quit) {
     } catch (Leave) {
+    } catch (const std::runtime_error& e) {
+        std::fprintf(stderr, "%s\n", e.what());
+        return 1;
     }
     p->save();
     if (!recorder.close() || !robot.ok) {
