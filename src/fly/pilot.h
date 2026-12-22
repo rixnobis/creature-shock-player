@@ -106,8 +106,6 @@ static_assert(sizeof(ShieldDisplay) == 0x38);
 
 FLY_VAR(bool, shipLost, 0x75abc);
 FLY_VAR(bool, canyonPassed, 0x75abd);  // the ship is at the canyon's end
-FLY_VAR(bool, wentLeft, 0x75abe);
-FLY_VAR(Ptr<Track>, wayNotTaken, 0x75b8f);
 FLY_VAR(Pool, overlayPool, 0x76a3c);
 FLY_VAR(Ptr<Node>, overlay, 0x76a50);
 

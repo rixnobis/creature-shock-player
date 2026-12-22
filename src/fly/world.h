@@ -119,11 +119,11 @@ enum ObjectFlag : u32 {
     Invisible = 4,
     TooNear = 0x10,
     TooFar = 0x20,
-    EnemyObject = 0x5000,  // what most enemies have: the second list of colliders, and the second group for hits
     OutSideways = 0xc0,
     OutUpOrDown = 0x300,
     OutOfView = 0x3f0,
     WasOutOfView = 0x400,
+    EnemyObject = 0x5000,  // what most enemies have: the second list of colliders, and the second group for hits
     EndsWithAnimation = 0x20000,
     Gone = 0x1000000,
     OnShow = 0x4000000,
@@ -150,6 +150,19 @@ FLY_VAR(i32, cameraYaw, 0xc0ea4);
 FLY_VAR(i32, cameraRoll, 0xc0ea8);
 FLY_VAR(i32, cameraPitch, 0xc0eac);
 FLY_VAR(u8, cameraLevel, 0xc0f04);  // looks straight ahead: no rotation needed
+
+// The original stores these too. Our code never reads them.
+FLY_VAR(Ptr<Motion>, shipMotion, 0x75378);
+FLY_VAR(Ptr<Collider>, shipCollider, 0x7537c);
+FLY_VAR(u32, frameCount, 0x7538c);
+FLY_VAR(bool, wentLeft, 0x75abe);  // at the last fork
+FLY_VAR(Ptr<Track>, wayNotTaken, 0x75b8f);
+FLY_VAR(i32, starNearest, 0xc039c);
+FLY_VAR(i32, modelQuadCount, 0xd2b88);
+FLY_VAR(i32, modelBrightness, 0xe1e6c);
+FLY_VAR(u32, modelVariant, 0xe1e80);
+FLY_VAR(i32, modelUnknown14, 0xe1e8c);
+FLY_VAR(u8, modelMarked, 0xe1ecc);
 
 // The three lists of objects.
 FLY_VAR(Ptr<Node>, objects, 0xd7050);

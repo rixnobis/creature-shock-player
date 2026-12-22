@@ -10,7 +10,7 @@ using Gun = Weapon;
 
 // What behaviours tell each other: bits of Behaviour::flags. The receiver clears them.
 enum Signal : u32 {
-    Go = 0x100,          // a manta's gun: drop; a manta: turn away; a net: arrange the men; a man, a strand or a gate of
+    Go = 0x100,          // a manta's gun: drop; a manta: turn away; a net: arrange the men; a man, a strand, a gate of
                          // the boss: begin
     Leave = 0x200,       // a manta's gun: its manta is gone; a strand: let go; a man: a strand has arrived
     StrandTorn = 0x400,  // a man: one of his strands has been shot or stretched too far

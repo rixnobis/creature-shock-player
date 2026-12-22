@@ -44,7 +44,6 @@ struct Contact {
 };
 static_assert(sizeof(Contact) == 0x44);
 
-
 struct WallHit {
     Vec normal;
     i32 depth;
