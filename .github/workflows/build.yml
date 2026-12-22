@@ -35,7 +35,7 @@ jobs:
       - name: Build
         run: make -j4 CXX=g++-14
       - name: Self-test
-        run: ./creature-shock-player --zonetest
+        run: ./creature-shock-player --selftest
       - uses: actions/upload-artifact@v7
         with:
           name: creature-shock-player-linux-x86_64
@@ -60,7 +60,7 @@ jobs:
           find vsprojects -name '*.exe' -path '*Release*'
           cp "$(find vsprojects -name 'crshock.exe' -path '*Release*' | head -1)" out/creature-shock-player.exe
           cp README.md LICENSE out/
-          ./out/creature-shock-player.exe --zonetest
+          ./out/creature-shock-player.exe --selftest
       - uses: actions/upload-artifact@v7
         with:
           name: creature-shock-player-windows-x64

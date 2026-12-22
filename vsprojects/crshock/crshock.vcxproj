@@ -19,20 +19,36 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="..\..\src\app.h" />
+    <ClInclude Include="..\..\src\audio.h" />
+    <ClInclude Include="..\..\src\data.h" />
     <ClInclude Include="..\..\src\fmv.h" />
-    <ClInclude Include="..\..\src\game.h" />
+    <ClInclude Include="..\..\src\graph.h" />
+    <ClInclude Include="..\..\src\host.h" />
+    <ClInclude Include="..\..\src\image.h" />
     <ClInclude Include="..\..\src\level.h" />
-    <ClInclude Include="..\..\src\sprite.h" />
+    <ClInclude Include="..\..\src\music.h" />
+    <ClInclude Include="..\..\src\program.h" />
+    <ClInclude Include="..\..\src\robot.h" />
+    <ClInclude Include="..\..\src\shoot.h" />
+    <ClInclude Include="..\..\src\story.h" />
+    <ClInclude Include="..\..\third_party\Nuked-OPL3\opl3.h" />
     <ClInclude Include="..\..\third_party\SDL_build_config.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\src\app.cpp" />
+    <ClCompile Include="..\..\src\audio.cpp" />
+    <ClCompile Include="..\..\src\data.cpp" />
     <ClCompile Include="..\..\src\fmv.cpp" />
-    <ClCompile Include="..\..\src\game.cpp" />
+    <ClCompile Include="..\..\src\graph.cpp" />
+    <ClCompile Include="..\..\src\host.cpp" />
+    <ClCompile Include="..\..\src\image.cpp" />
     <ClCompile Include="..\..\src\level.cpp" />
     <ClCompile Include="..\..\src\main.cpp" />
-    <ClCompile Include="..\..\src\sprite.cpp" />
+    <ClCompile Include="..\..\src\music.cpp" />
+    <ClCompile Include="..\..\src\program.cpp" />
+    <ClCompile Include="..\..\src\robot.cpp" />
+    <ClCompile Include="..\..\src\shoot.cpp" />
+    <ClCompile Include="..\..\src\story.cpp" />
+    <ClCompile Include="..\..\third_party\Nuked-OPL3\opl3.c" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\imgui\imgui.vcxproj">
@@ -135,7 +151,7 @@
       <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)..\third_party\imgui;$(SolutionDir)..\third_party\imgui\backends;$(SolutionDir)..\third_party\SDL\include</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)..\third_party\imgui;$(SolutionDir)..\third_party\imgui\backends;$(SolutionDir)..\third_party\SDL\include;$(SolutionDir)..\third_party\Nuked-OPL3</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -155,7 +171,7 @@
       <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)..\third_party\imgui;$(SolutionDir)..\third_party\imgui\backends;$(SolutionDir)..\third_party\SDL\include</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)..\third_party\imgui;$(SolutionDir)..\third_party\imgui\backends;$(SolutionDir)..\third_party\SDL\include;$(SolutionDir)..\third_party\Nuked-OPL3</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
