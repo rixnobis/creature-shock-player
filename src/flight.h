@@ -4,6 +4,7 @@
 #include "program.h"
 
 bool flightAvailable(const Program& program, const GameData& data);
-bool runFlight(Host& host, const Program& program, int stage, int difficulty);  // true: the ship came through
+// True: the ship came through, or files are missing.
+bool runFlight(Host& host, const Program& program, int stage, int difficulty);
 // For a robot: flies the mission that is under way, false when there is none.
 bool flightPilot(Mouse& mouse, bool unhurt);

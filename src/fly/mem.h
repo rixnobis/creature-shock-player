@@ -162,7 +162,6 @@ struct Heap {
 };
 Heap& theHeap();
 
-// 0x4d0a0
 i32 random();
 void seedRandom(u32 seed);
 
@@ -172,7 +171,8 @@ struct File {
     u32 size;
 };
 File readFile(int directory, const char* name);
-void playSound(const u8* voc, int priority);  // 0x188f4
-void loopSound(const u8* voc, int priority);  // 0x1893f
+
+void playSound(const u8* voc, int priority);
+void loopSound(const u8* voc, int priority);
 
 }  // namespace fly

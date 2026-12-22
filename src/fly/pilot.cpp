@@ -191,7 +191,7 @@ void chooseBranch(Player* p) {
 }  // namespace
 
 void followCanyon(Player* p) {
-    // 0x40b22 moves `track` on to the piece the ship is in and tells whether that is a new one.
+    // followPiece() moves `track` on to the piece the ship is in and tells whether that is a new one.
     if ((p->trackFlags & Player::NewTrack) || followPiece(&p->track, &p->object->world)) {
         if (p->track) enterTrack(p);
     } else if (p->trackFlags & Player::AtFork)

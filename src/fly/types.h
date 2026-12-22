@@ -17,7 +17,7 @@ struct Node {
     Ptr<Node> prev;
 };
 
-// Fixed store of equal records. 0x2409f takes one, 0x24117 returns it.
+// Fixed store of equal records, see take() and giveBack().
 struct Pool {
     Ptr<Node> free;
     Ptr<u8> store;
@@ -91,14 +91,14 @@ struct TextureSet {  // one texture for each of three levels of light
 };
 static_assert(sizeof(TextureSet) == 0x3c);
 
-struct Quad {  // 0x40 bytes. The corner pointers are indices until 0x2b0cd has seen the model
+struct Quad {  // 0x40 bytes. The corner pointers are indices until linkCorners()
     Vec normal;
     i32 d;
-    Ptr<Vec> view[4];    // 0x10, corners in camera space (array at 0xd3b30)
-    Ptr<Vec> screen[4];  // 0x20, corners on screen (array at 0xdf0dc, 12 bytes each: x, y, state)
+    Ptr<Vec> view[4];    // 0x10, corners in camera space, in viewVertices
+    Ptr<Vec> screen[4];  // 0x20, corners on screen, in screenVertices
     Fn draw;             // 0x30, returns a Face
-    u32 flags;           // 0x34, 0xf: which draw function (table 0x7580e), 0x10: triangle or flat
-    Ptr<TextureSet> texture;  // 0x38, an index until 0x2b2fd
+    u32 flags;           // 0x34, 0xf: which of quadDrawers, 0x10: triangle or flat
+    Ptr<TextureSet> texture;  // 0x38, an index until linkTextures()
     i32 colour;               // 0x3c, 5:5:5 or a palette index
 };
 static_assert(sizeof(Quad) == 0x40);
@@ -120,7 +120,7 @@ struct ModelDef {
     Ptr<char> file;
     Ptr<char> directory;
     union {
-        u32 flags;  // 4: a copy (0x2b5f9), 8, 0x10: draw path, 0x40 0x80 0x100 0x200: prepared, 0x1c00: light table,
+        u32 flags;  // 4: from copyModel(), 8, 0x10: draw path, 0x40 0x80 0x100 0x200: prepared, 0x1c00: light table,
                     // 0x2000: fades with distance, 0x4000: texture flags
         u8 flagBytes[4];
     };
@@ -133,7 +133,7 @@ struct ModelDef {
     Ptr<MeshSet> meshes;
     Ptr<Sequence> sequences;
     Ptr<TextureSet> textures;
-    Ptr<void> hitShape;  // an index into the table at 0x7ac22 until 0x2b3be
+    Ptr<void> hitShape;  // an index into boundShapes until linkHitShape()
 };
 
 // State of an animation, inside Object at 0x70: of a sprite, or of a model.
@@ -153,7 +153,7 @@ struct Animation {
 };
 static_assert(sizeof(Animation) == 0x18);
 
-struct Motion {  // 0x54 bytes, pool 0x7549c
+struct Motion {  // 0x54 bytes, in motionPool
     Node node;
     union {
         u32 flags;  // 2, 4 move, 8 per time, 0x10 with the ship, 0x20 along own axes, 0x40 has speed, 0x80 accelerates,
@@ -172,7 +172,7 @@ static_assert(sizeof(Motion) == 0x54);
 struct Behaviour;
 struct Collider;
 
-struct Object {  // 0xb0 bytes, pool 0x7558c
+struct Object {  // 0xb0 bytes, in objectPool
     Node node;
     Ptr<Object> parent;
     Ptr<Node> children;  // head of a list of Object
@@ -185,7 +185,7 @@ struct Object {  // 0xb0 bytes, pool 0x7558c
     Vec worldAngle;  // 0x20
     Vec pos;         // 0x2c, relative to the parent
     Vec angle;       // 0x38, 16 bits a turn
-    Matrix matrix;   // 0x44, 0x2816d
+    Matrix matrix;   // 0x44, see worldMatrix()
     Ptr<Motion> motion;         // 0x68
     Ptr<i32> liveCount;         // 0x6c, decremented when the object goes
     Animation anim;             // 0x70
@@ -201,7 +201,7 @@ struct Object {  // 0xb0 bytes, pool 0x7558c
 };
 static_assert(sizeof(Object) == 0xb0);
 
-// What an object is hit with (0x3b6b7), pool 0x76a60, in the four lists at 0xe208c.
+// What an object is hit with. In colliderPool and one of the four colliderLists.
 struct Collider {
     Node node;
     union {
@@ -256,7 +256,7 @@ struct Scenery {  // the star field of the first mission
 };
 FLY_VAR(Ptr<Scenery>, scenery, 0x75460);
 
-// What drives an object, one call a frame. 0x2677f makes one of any size and links it in the list at 0x754b0.
+// What drives an object, one call a frame. newBehaviour() makes one of any size; the list is `behaviours`.
 struct Behaviour {
     Node node;
     u32 size;

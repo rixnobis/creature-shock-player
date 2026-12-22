@@ -21,6 +21,23 @@
   <ItemGroup>
     <ClInclude Include="..\..\src\audio.h" />
     <ClInclude Include="..\..\src\data.h" />
+    <ClInclude Include="..\..\src\flight.h" />
+    <ClInclude Include="..\..\src\fly\autopilot.h" />
+    <ClInclude Include="..\..\src\fly\foes1a.h" />
+    <ClInclude Include="..\..\src\fly\foes1a_tools.h" />
+    <ClInclude Include="..\..\src\fly\foes1b.h" />
+    <ClInclude Include="..\..\src\fly\foes2.h" />
+    <ClInclude Include="..\..\src\fly\functions.h" />
+    <ClInclude Include="..\..\src\fly\hits.h" />
+    <ClInclude Include="..\..\src\fly\machine.h" />
+    <ClInclude Include="..\..\src\fly\mem.h" />
+    <ClInclude Include="..\..\src\fly\models.h" />
+    <ClInclude Include="..\..\src\fly\pilot.h" />
+    <ClInclude Include="..\..\src\fly\raster.h" />
+    <ClInclude Include="..\..\src\fly\space.h" />
+    <ClInclude Include="..\..\src\fly\stage.h" />
+    <ClInclude Include="..\..\src\fly\types.h" />
+    <ClInclude Include="..\..\src\fly\world.h" />
     <ClInclude Include="..\..\src\fmv.h" />
     <ClInclude Include="..\..\src\graph.h" />
     <ClInclude Include="..\..\src\host.h" />
@@ -38,6 +55,30 @@
   <ItemGroup>
     <ClCompile Include="..\..\src\audio.cpp" />
     <ClCompile Include="..\..\src\data.cpp" />
+    <ClCompile Include="..\..\src\flight.cpp" />
+    <ClCompile Include="..\..\src\fly\autopilot.cpp" />
+    <ClCompile Include="..\..\src\fly\canyon.cpp" />
+    <ClCompile Include="..\..\src\fly\fishnet.cpp" />
+    <ClCompile Include="..\..\src\fly\foes1a.cpp" />
+    <ClCompile Include="..\..\src\fly\foes1b.cpp" />
+    <ClCompile Include="..\..\src\fly\foes2.cpp" />
+    <ClCompile Include="..\..\src\fly\foes2_convoys.cpp" />
+    <ClCompile Include="..\..\src\fly\hits.cpp" />
+    <ClCompile Include="..\..\src\fly\lists.cpp" />
+    <ClCompile Include="..\..\src\fly\machine.cpp" />
+    <ClCompile Include="..\..\src\fly\mem.cpp" />
+    <ClCompile Include="..\..\src\fly\models.cpp" />
+    <ClCompile Include="..\..\src\fly\models_sprites.cpp" />
+    <ClCompile Include="..\..\src\fly\motion.cpp" />
+    <ClCompile Include="..\..\src\fly\pilot.cpp" />
+    <ClCompile Include="..\..\src\fly\raster.cpp" />
+    <ClCompile Include="..\..\src\fly\raster_sprites.cpp" />
+    <ClCompile Include="..\..\src\fly\registry.cpp" />
+    <ClCompile Include="..\..\src\fly\script.cpp" />
+    <ClCompile Include="..\..\src\fly\shield.cpp" />
+    <ClCompile Include="..\..\src\fly\shots.cpp" />
+    <ClCompile Include="..\..\src\fly\space.cpp" />
+    <ClCompile Include="..\..\src\fly\stage.cpp" />
     <ClCompile Include="..\..\src\fmv.cpp" />
     <ClCompile Include="..\..\src\graph.cpp" />
     <ClCompile Include="..\..\src\host.cpp" />
@@ -120,6 +161,8 @@
       <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <!-- Numbers wrap around: the flying missions count on it, as the original did. -->
+      <AdditionalOptions>/d2UndefIntOverflow- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -139,6 +182,8 @@
       <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <!-- Numbers wrap around: the flying missions count on it, as the original did. -->
+      <AdditionalOptions>/d2UndefIntOverflow- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -156,6 +201,8 @@
       <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <!-- Numbers wrap around: the flying missions count on it, as the original did. -->
+      <AdditionalOptions>/d2UndefIntOverflow- %(AdditionalOptions)</AdditionalOptions>
       <AdditionalIncludeDirectories>$(SolutionDir)..\third_party\imgui;$(SolutionDir)..\third_party\imgui\backends;$(SolutionDir)..\third_party\SDL\include;$(SolutionDir)..\third_party\Nuked-OPL3;$(SolutionDir)..\third_party\TinySoundFont</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
@@ -177,6 +224,8 @@
       <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <!-- Numbers wrap around: the flying missions count on it, as the original did. -->
+      <AdditionalOptions>/d2UndefIntOverflow- %(AdditionalOptions)</AdditionalOptions>
       <AdditionalIncludeDirectories>$(SolutionDir)..\third_party\imgui;$(SolutionDir)..\third_party\imgui\backends;$(SolutionDir)..\third_party\SDL\include;$(SolutionDir)..\third_party\Nuked-OPL3;$(SolutionDir)..\third_party\TinySoundFont</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>

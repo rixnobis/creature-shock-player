@@ -67,7 +67,7 @@ u32 readClock() { return clock; }
 void waitForFrame(i32) {}
 void showFrame(const u8*, u8*) { clock += ClockRate / 30; }
 
-// 0x13845. The first row and column are left out.
+// The first row and column are left out.
 void plot(i32 x, i32 y, u8 colour) {
     if (x > 0 && x < 320 && y > 0 && y < 200) drawTarget[x + y * 320] = colour;
 }

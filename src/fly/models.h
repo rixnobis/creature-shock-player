@@ -69,27 +69,6 @@ struct BoundShape {
     Ptr<ModelDef> model;
 };
 
-// A wide picture behind everything that shifts with the camera.
-struct Panorama {
-    i32 unknown0;
-    i32 height;
-    i32 unknown8[16];
-    i32 cameraRangeX, cameraRangeY;  // 0x48, the camera position that gives the full shift
-    i32 horizon;                     // 0x50
-    i32 shiftY;                      // 0x54
-    i32 unknown58;
-    i32 perPitch, perYaw;  // 0x5c, pixels for 8 degrees
-    i32 unknown64[2];
-    i32 lastX;  // 0x6c
-    i32 unknown70[2];
-    Picture picture;   // 0x78
-    i32 unknown80[3];
-    i32 middleX;       // 0x8c
-    i32 shiftX;        // 0x90
-    u32 kind;          // 0x94, 1 = shown
-};
-static_assert(offsetof(Panorama, cameraRangeX) == 0x48 && offsetof(Panorama, lastX) == 0x6c &&
-              offsetof(Panorama, kind) == 0x94);
 
 // The owner of a sprite that hangs far away and moves less than the camera does.
 struct DistantBehaviour : Behaviour {

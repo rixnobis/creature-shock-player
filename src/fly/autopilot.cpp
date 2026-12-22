@@ -1,5 +1,3 @@
-// Flies the ship instead of a person. For tests: it goes after what can be shot, gets out of the way of what comes
-// close, and takes the branches of the canyon that lead to its end.
 #include "autopilot.h"
 
 #include <algorithm>
@@ -63,7 +61,8 @@ Aim courseInSpace(const Vec& at) {
     return c;
 }
 
-Aim courseInCanyon(const Vec& at) {
+template <class Detour>
+Aim courseInCanyon(const Vec& at, Detour& d) {
     std::map<const Track*, bool> known;
     const Track* t = static_cast<Player*>(player.get())->track;
     if (!t) return {at.x, at.y, false};
@@ -74,17 +73,16 @@ Aim courseInCanyon(const Vec& at) {
     if (next && (atFork || at.z > t->pos.z - 2000)) goal = next->pos;
     if (next && (next->flags & 3) == 1) goal.x += (leadsOut(next->next[0], known) ? -1 : 1) * 2500;
     // Something stands in the way: around it, first on one side, then on the other.
-    static i32 farthest, waited, around, tries, side = 1;
-    if (at.z > farthest + 200 || at.z < farthest - 20000) {
-        if (at.z > farthest + 280) tries = 0;
-        farthest = at.z;
-        waited = 0;
-    } else if (around <= 0 && ++waited > 15) {
-        waited = 0;
-        around = 30 * ++tries;  // further out each time
-        side = -side;
+    if (at.z > d.farthest + 200 || at.z < d.farthest - 20000) {
+        if (at.z > d.farthest + 280) d.tries = 0;
+        d.farthest = at.z;
+        d.waited = 0;
+    } else if (d.around <= 0 && ++d.waited > 15) {
+        d.waited = 0;
+        d.around = 30 * ++d.tries;  // further out each time
+        d.side = -d.side;
     }
-    if (--around > 0 && !atFork) return {at.x + side * 2000, goal.y, true};
+    if (--d.around > 0 && !atFork) return {at.x + d.side * 2000, goal.y, true};
     Aim c{goal.x, goal.y, true};
     if (atFork) return c;
     for (Ptr<Node> n = (&colliderLists)[Enemies]; n; n = n->next) {
@@ -100,10 +98,10 @@ Aim courseInCanyon(const Vec& at) {
 
 }  // namespace
 
-Steer autopilot() {
+Steer Autopilot::steer() {
     if (!ship || !player || (player->flags & 1)) return {};
     const Vec& at = ship->world;
-    Aim c = stage == 0 ? courseInSpace(at) : courseInCanyon(at);
+    Aim c = stage == 0 ? courseInSpace(at) : courseInCanyon(at, detour_);
     auto way = [](i32 d) { return d > 250 ? 1 : d < -250 ? -1 : 0; };
     // The ship slides on for a moment after the mouse has come to rest.
     const Vec& speed = ship->motion->speed;
@@ -111,11 +109,10 @@ Steer autopilot() {
     return {way(c.x - at.x - speed.x / 8), -way(c.y - at.y - speed.y / 8), c.fire};
 }
 
-void keepShieldUp() {
-    static i32 full;
+void Autopilot::keepShieldUp() {
     if (!ship || !ship->colliders || (player->flags & 1)) return;
-    full = std::max(full, ship->colliders->health);
-    ship->colliders->health = full;
+    fullShield_ = std::max(fullShield_, ship->colliders->health);
+    ship->colliders->health = fullShield_;
 }
 
 }  // namespace fly

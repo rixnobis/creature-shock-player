@@ -14,6 +14,7 @@ FLY_VAR(ConvoyDef, cargoDef, 0xe1f8c);
 enum TrackKind { Fork = 1, Join = 3 };
 u32 kindOf(const Track* t) { return t->flags & 3; }
 
+// Without a waypoint this reads the place from address 0, as the original does.
 void setCourse(Course* c, const Waypoint* way) { setTarget(&c->goal, &at<Waypoint>(addressOf(way)).pos); }
 
 Waypoint* appendWaypoint(Ptr<Waypoint>* way, Waypoint* last, const Vec& pos) {

@@ -13,6 +13,9 @@
       <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
       <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
     </Filter>
+    <Filter Include="Flying missions">
+      <UniqueIdentifier>{5f1f0b0e-6e0c-4f0b-9f8f-6f1f3b7d2c51}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\src\audio.h">
@@ -20,6 +23,57 @@
     </ClInclude>
     <ClInclude Include="..\..\src\data.h">
       <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\flight.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\autopilot.h">
+      <Filter>Flying missions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\foes1a.h">
+      <Filter>Flying missions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\foes1a_tools.h">
+      <Filter>Flying missions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\foes1b.h">
+      <Filter>Flying missions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\foes2.h">
+      <Filter>Flying missions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\functions.h">
+      <Filter>Flying missions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\hits.h">
+      <Filter>Flying missions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\machine.h">
+      <Filter>Flying missions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\mem.h">
+      <Filter>Flying missions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\models.h">
+      <Filter>Flying missions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\pilot.h">
+      <Filter>Flying missions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\raster.h">
+      <Filter>Flying missions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\space.h">
+      <Filter>Flying missions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\stage.h">
+      <Filter>Flying missions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\types.h">
+      <Filter>Flying missions</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\fly\world.h">
+      <Filter>Flying missions</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\fmv.h">
       <Filter>Header Files</Filter>
@@ -67,6 +121,78 @@
     </ClCompile>
     <ClCompile Include="..\..\src\data.cpp">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\flight.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\autopilot.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\canyon.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\fishnet.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\foes1a.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\foes1b.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\foes2.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\foes2_convoys.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\hits.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\lists.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\machine.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\mem.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\models.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\models_sprites.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\motion.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\pilot.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\raster.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\raster_sprites.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\registry.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\script.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\shield.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\shots.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\space.cpp">
+      <Filter>Flying missions</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\fly\stage.cpp">
+      <Filter>Flying missions</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\fmv.cpp">
       <Filter>Source Files</Filter>

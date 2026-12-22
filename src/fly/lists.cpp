@@ -67,7 +67,6 @@ void dropMotion(Object* o) {
     o->motion = nullptr;
 }
 
-// 0x2428b
 void forgetCycles() {
     cycles = nullptr;
     resetPool(&cyclePool);

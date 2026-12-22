@@ -59,7 +59,6 @@ FLY_VAR(Ptr<u8>, colourTable, 0xe1e88);  // 5:5:5 to a palette index
 using Noise = i32[256];
 FLY_VAR(Noise, noiseNumbers, 0xc09a4);
 
-
 u32 arenaMark;  // how full the scratch arena was before the mission
 
 u8* bytesOf(Palette& palette) { return &palette[0].red; }
@@ -89,13 +88,11 @@ void takePlayer() {
 }
 
 void moveObjects() {
-    runAllBehaviours();  // behaviours
-    moveEverything();  // motion
-    if (stage != 3) findHits();  // collisions
+    runAllBehaviours();
+    moveEverything();
+    findHits();
 }
 
-// Adds a list of objects and what hangs on them to the visible ones, sorted by distance.
-void collectVisible(Object* list) { sightObjects(list); }
 
 void startShapes() { clearDisplayList(); }
 void drawShapes() {
@@ -132,16 +129,16 @@ bool prepareMission() {
 void missionLeft() {}
 
 bool setUpMission() {
-    setUpFaces();                 // the lists of shapes to draw
-    setIdentity(&cameraMatrix);  // no turn
+    setUpFaces();
+    setIdentity(&cameraMatrix);
     now = 0;
     hitDifficulty = difficulty;
-    forgetObjects();  // objects
-    resetColliders();  // colliders
+    forgetObjects();
+    resetColliders();
     resetMotions();
-    removeAllBehaviours();  // behaviours
+    removeAllBehaviours();
     forgetCycles();
-    resetOverlay();  // hudObjects
+    resetOverlay();
     resetWaypoints();
     cameraLevel = 0;
     muteExplosion = 0;
@@ -156,7 +153,7 @@ bool setUpMission() {
             takePlayer();
             addSaturn();
             addFarPlanet();
-            showShield(static_cast<Player*>(player.get()));  // health display
+            showShield(static_cast<Player*>(player.get()));
             followWithCamera(player, address::followInSpace);
             cameraLevel = 1;
             setScriptGlobals();
@@ -170,17 +167,14 @@ bool setUpMission() {
             startLight(1);
             preparePlanes();
             takePlayer();
-            showShield(static_cast<Player*>(player.get()));  // health display
+            showShield(static_cast<Player*>(player.get()));
             canyonCamera = static_cast<Behaviour*>(followWithCamera(player, address::followInCanyon));
             enterCanyon(canyonStart, true, target, &cameraObject);
-            // The drone that flies ahead.
             makeDrone(static_cast<Player*>(player.get())->track, player);
             resetSpawns();
             canyonReady();
             waves = nullptr;
             break;
-        case 3:
-            return false;
     }
     return true;
 }
@@ -224,14 +218,14 @@ bool beginMission(i32 mission) {
 
     arenaMark = scratchMark();
     drawTarget = backbuffer;
-    placeMouse(160, 100);  // mouse to the middle
+    placeMouse(160, 100);
     loadSounds();
     setTimerRate(30);
     frameStart = readClock();
     clockNow = frameStart + FirstFrame;
     frameTime = FirstFrame;
     now = 0x147;
-    playCd(mission + 1, 2);  // music
+    playCd(mission + 1, 2);
     readInput(&controlBits);
     return true;
 }
@@ -241,7 +235,7 @@ bool missionFrame() {
     if (missionOver()) return false;
 
     frameCount++;
-    if (stage != 3) memset(backbuffer, 0, ScreenBytes);
+    memset(backbuffer, 0, ScreenBytes);
     readInput(&controlBits);
     moveObjects();
 
@@ -251,22 +245,22 @@ bool missionFrame() {
         drawShapes();
         startShapes();
     } else if (stage == Canyon)
-        drawPanorama(reinterpret_cast<Panorama*>(&canyonBackdrop));
+        drawBackdrop(&canyonBackdrop);
 
-    startDrawLists();  // empties the display list
+    startDrawLists();
     if (scenery->flags & 1) call(scenery->step);
-    forgetSightings();  // empties the list of visible objects
+    forgetSightings();
     if (stage == Canyon) {
         showCanyon(static_cast<Camera*>(canyonCamera.get())->track);
-        collectVisible(canyonObjects);
+        sightObjects(canyonObjects);
     }
-    collectVisible(as<Object>(objects));
+    sightObjects(as<Object>(objects));
     scenery->view->farthest = 128000;
-    collectVisible(as<Object>(farObjects));
+    sightObjects(as<Object>(farObjects));
     scenery->view->farthest = 92160;
-    drawSightings();  // each visible object makes its faces
+    drawSightings();  // each object in view adds its faces to the frame's lists
     drawOverlay(hudObjects);
-    drawFrame();  // draws them all
+    drawFrame();
     drawShapes();
     showFrame(backbuffer, shownPicture);
 
@@ -281,8 +275,8 @@ bool missionFrame() {
 }
 
 bool endMission() {
-    stopCd();  // music
-    stopSounds();  // sounds
+    stopCd();
+    stopSounds();
     tearDownMission();
     memset(backbuffer, 0, ScreenBytes);
     freeAngleTables();
@@ -368,7 +362,7 @@ void freeSounds() {
     for (u8* voc : {explosionSound.get(), bigExplosionSound.get(), smallExplosionSound.get(), laserSound.get(),
                     enemyLaserSound.get(), engineSound.get()})
         release(voc);
-    stopSounds();  // stops the sounds
+    stopSounds();
 }
 
 }  // namespace fly

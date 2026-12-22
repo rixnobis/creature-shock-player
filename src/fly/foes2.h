@@ -5,7 +5,9 @@
 namespace fly {
 
 // The records of this mission are packed. Their fields may lie anywhere, which every machine we run on allows.
+#ifdef __GNUC__
 #pragma GCC diagnostic ignored "-Waddress-of-packed-member"
+#endif
 #pragma pack(push, 1)
 
 struct FoeKind {
@@ -17,13 +19,13 @@ struct FoeKind {
 };
 static_assert(sizeof(FoeKind) == 16);
 
-// What is needed to fly to a point: 0x26b86 sets the point, `steer` turns the object a bit towards it.
+// What is needed to fly to a point: setTarget() sets the point, `steer` turns the object a bit towards it.
 struct Course {
     Target goal;
     i32 unknown14[2];
     Ptr<Object> object;
     Ptr<i32> tuning;
-    Fn steer;  // 0: 0x26bd7
+    Fn steer;  // 0: steerTo()
 };
 static_assert(sizeof(Course) == 0x28);
 

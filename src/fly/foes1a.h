@@ -14,7 +14,7 @@ struct Missile : Behaviour {
 };
 static_assert(sizeof(Missile) == 0x3c);
 
-struct FarObject : Behaviour {  // Saturn and the like: far away, drawn by 0x2cbaf
+struct FarObject : Behaviour {  // Saturn and the like: far away, drawn by drawAsDistantSprite()
     Vec place;
     i32 distance;  // 0x3c, it moves by 1 / distance of what the ship does
     i32 twiceDistance;

@@ -10,12 +10,11 @@ No game files are included, and none will be. You need the two CDs.
 
 - The three walking levels: moving around, fights, shield, bombs, pick-ups, ambushes, deaths, and the way
   each level ends.
+- The two flying missions: through space with its asteroids and creatures, and through the canyon.
 - The eight light-gun scenes of levels 1 and 2, and a ninth that is on the disc and that the game never shows.
 - The story, from the first logo to the endings, with the two briefings, the statistics and the credits.
 - The menus, in the six languages of the discs. French and German are also spoken.
 - Sound effects, and the music as a Sound Blaster or a Gravis UltraSound plays it.
-
-Not there yet: the two flying missions, 1 and 3. The player shows their story and goes on as if you had won.
 
 ## Download
 
@@ -47,6 +46,10 @@ then starts from the beginning. `--help` lists what can be started from the comm
 | S, M | sound, music on and off |
 | Tab | map |
 | F11, Alt+Enter | full screen |
+
+In the flying missions the ship goes where you push the mouse and drifts on when you stop. Pulling the mouse
+towards you lifts the nose. The left button fires, and P pauses and frees the mouse. The arrow keys and Space do
+the same as the mouse; the original did not have that.
 
 In the story, the left button or any key ends the sequence and the right button goes to the next scene. In a
 level, the right button skips a scene that has no controls.

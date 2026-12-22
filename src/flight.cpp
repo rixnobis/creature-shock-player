@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <stdexcept>
 
 #include "fly/autopilot.h"
@@ -38,6 +39,11 @@ class Player : public fly::Machine {
         Mouse m = host_.held();
         x = m.x - 160;
         y = m.y - 100;
+        // The missions only look at the direction. The original has no keys for it.
+        auto held = [&](SDL_Scancode key) { return host_.keyDown(key) ? 20 : 0; };
+        x += held(SDL_SCANCODE_RIGHT) - held(SDL_SCANCODE_LEFT);
+        y += held(SDL_SCANCODE_DOWN) - held(SDL_SCANCODE_UP);
+        if (host_.keyDown(SDL_SCANCODE_SPACE)) m.left = true;
         return (m.left ? 1u : 0u) | (m.right ? 2u : 0u);
     }
     void palette(const fly::u8* rgb) override { std::copy_n(rgb, host_.scr.dac.size(), host_.scr.dac.begin()); }
@@ -53,7 +59,7 @@ class Player : public fly::Machine {
     std::map<const fly::u8*, Sound> sounds_;
 };
 
-bool underWay = false;
+std::optional<fly::Autopilot> pilot;  // while a mission is under way
 int frames = 0;
 
 struct Captured {
@@ -63,7 +69,7 @@ struct Captured {
         host.clickSounds(false);
     }
     ~Captured() {
-        underWay = false;
+        pilot.reset();
         host.captureMouse(false);
         host.clickSounds(true);
         host.audio.stopSounds();
@@ -77,14 +83,14 @@ bool flightAvailable(const Program& program, const GameData& data) {
     return program.ok() && data.exists("FLY/LEVEL1.PAL") && data.exists("FLY/LEVEL2.PAL");
 }
 
-bool runFlight(Host& host, const Program& program, int stage, int difficulty) {
+bool runFlight(Host& host, const Program& program, int stage, int difficulty) try {
     Player machine(host);
     Captured captured(host);
     fly::boot(program.image().data(), (uint32_t)program.image().size(), &machine);
     fly::difficulty = difficulty;
     host.setRate(30);
     fly::beginMission(stage);
-    underWay = true;
+    pilot.emplace();
     frames = 0;
     while (fly::missionFrame()) {
         std::copy_n(fly::backbuffer.get(), host.scr.px.size(), host.scr.px.begin());
@@ -92,12 +98,15 @@ bool runFlight(Host& host, const Program& program, int stage, int difficulty) {
         frames++;
     }
     return fly::endMission();
+} catch (const std::runtime_error& e) {
+    SDL_Log("%s", e.what());
+    return true;
 }
 
 bool flightPilot(Mouse& mouse, bool unhurt) {
-    if (!underWay) return false;
-    if (unhurt) fly::keepShieldUp();
-    fly::Steer s = fly::autopilot();
+    if (!pilot) return false;
+    if (unhurt) pilot->keepShieldUp();
+    fly::Steer s = pilot->steer();
     mouse = {160 + s.x * 20, 100 + s.y * 20, s.fire && frames % 4 != 0, false};
     return true;
 }

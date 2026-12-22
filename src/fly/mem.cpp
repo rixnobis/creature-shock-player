@@ -1,7 +1,6 @@
 #include "mem.h"
 
-#include <cstdio>
-#include <cstdlib>
+#include <stdexcept>
 
 namespace fly {
 
@@ -20,10 +19,7 @@ void* allocate(u32 bytes) {
     if (l.empty()) {
         a = heap.top;
         heap.top += n;
-        if (heap.top > HeapEnd) {
-            fprintf(stderr, "flying mission: out of memory\n");
-            abort();
-        }
+        if (heap.top > HeapEnd || n > HeapEnd) throw std::runtime_error("flying mission: out of memory");
     } else {
         a = l.back();
         l.pop_back();

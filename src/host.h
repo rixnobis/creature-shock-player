@@ -49,6 +49,7 @@ class Host {
     void clickSounds(bool on) { clickSounds_ = on; }
     void captureMouse(bool on);  // on: held() reports movement since the last look, as an offset from 160, 100
 
+    bool keyDown(SDL_Scancode key) const { return win_ && SDL_GetKeyboardState(nullptr)[key]; }
     bool takeKey();   // any key, for the story scenes
     bool takeBomb();  // space, or the middle button
     void flushInput();
