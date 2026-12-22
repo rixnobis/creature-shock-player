@@ -396,8 +396,6 @@ void projectPoints(const Vec* points, const Vec* offset, ScreenVertex* out, i32 
 
 // ---- the textures of the models ----
 
-static u32 textureCount(const ModelDef* model) { return model->unknown20; }
-
 static void selectTextureFile() { textureFile = &(&textureFiles)[stageCopy]; }
 
 // Loads the picture with the textures of this mission, unless it is there already, and cuts it into sheets.
@@ -435,7 +433,7 @@ constexpr u32 CanyonLoaded = 1;
 bool loadModelTextures(ModelDef* model) {
     if (model->flagBytes[1] & ModelLoaded) return false;
     loadTextureSheets();
-    placeTextures(model->textures, textureCount(model));
+    placeTextures(model->textures, model->textureCount);
     model->flagBytes[1] |= ModelLoaded;
     prepareModel(model);
     return false;
@@ -454,7 +452,7 @@ bool dropModelTextures(ModelDef* model) {
     if (!(model->flagBytes[1] & ModelLoaded)) return true;
     // The sparks are in both missions: they get their sheets anew from the next mission's picture.
     if (model == &sparkModel)
-        for (u32 i = 0; i < textureCount(model); i++)
+        for (u32 i = 0; i < model->textureCount; i++)
             if (Face* face = element(model->textures, i)->level[0].face) face->image = nullptr;
     selectTextureFile();
     unloadSprite(textureFile.get());

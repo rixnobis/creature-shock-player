@@ -105,7 +105,7 @@ void stepStrand(Strand* s) {
             if (s->reach >= s->distance) {
                 s->from->flags |= Leave;
                 net->tied++;
-                s->unknown18 = 1;
+                s->counter = 1;
                 s->state = Tied;
             }
             break;
@@ -118,7 +118,7 @@ void stepStrand(Strand* s) {
             s->from->flags |= StrandTorn;
             net->tied--;
             setReach(s, c, 0);
-            s->unknown18 = 0;
+            s->counter = 0;
             s->state = Waiting;
             break;
     }
@@ -299,7 +299,7 @@ Behaviour* makeJellyfish(const Vec* pos, i32 roll, i32 rows, i32 gap) {
     jelly->interval = (rowGap << 15) / 0x1400;
     jelly->first = jelly->last = rows;
     jelly->gap = gap;
-    jelly->unknown18 = 1;
+    jelly->counter = 1;
     jelly->time = now + TwoSeconds;
     return addToWorld(jelly);
 }
@@ -324,11 +324,11 @@ void stepJellyfish(Jellyfish* jelly) {
 
     switch (jelly->state) {
         case Arriving:
-            if (jelly->unknown18) {
+            if (jelly->counter) {
                 if (!isPast(jelly->time)) return;
                 clearEnded(m);
                 playSequence(o, 0);
-                if (--jelly->unknown18) jelly->time = now + TwoSeconds;
+                if (--jelly->counter) jelly->time = now + TwoSeconds;
                 return;
             }
             if (!hasEnded(m)) return;

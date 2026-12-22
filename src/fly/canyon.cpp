@@ -28,8 +28,6 @@ constexpr u32 PieceName = 0x717d0, SpawnName = 0x717d8;
 
 constexpr i32 NearestReach = 32000;
 
-ModelDef* modelOf(const Track* piece) { return reinterpret_cast<ModelDef*>(piece->shape.get()); }
-
 Behaviour* spawnScenery(Track* piece, Spawn* spawn, Ptr<Node>& list) {
     const SpawnKind& kind = kindOf(spawn);
     Vec place = positionOf(piece->pos, spawn);
@@ -92,7 +90,7 @@ void showPiecesFrom(Track* piece, i32 depth) {
     // When they run out, the original writes this one to address 0.
     if (shownCount < ShownMax) {
         Object& o = (&shownPieces)[shownCount++];
-        ModelDef* model = modelOf(piece);
+        ModelDef* model = &piece->shape->model;
         o.node.next = &(&o + 1)->node;
         o.world = piece->pos;
         o.radius = o.size = model->radius;

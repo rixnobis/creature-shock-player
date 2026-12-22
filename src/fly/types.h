@@ -65,7 +65,8 @@ struct Sequence {
 struct Cel {  // 0x24 bytes
     i32 unknown0[4];
     Ptr<Face> face;
-    i32 unknown14[4];
+    i32 mayBeFreed;  // only the lowest byte counts
+    i32 unknown18[3];
 };
 static_assert(sizeof(Cel) == 0x24);
 
@@ -123,6 +124,7 @@ struct MeshSet {
 };
 static_assert(sizeof(MeshSet) == 0x48);
 
+struct BoundShape;
 struct ModelDef {
     Ptr<char> file;
     Ptr<char> directory;
@@ -136,11 +138,11 @@ struct ModelDef {
     i32 unknown14;
     u32 meshCount;
     u32 sequenceCount;
-    i32 unknown20;
+    u32 textureCount;
     Ptr<MeshSet> meshes;
     Ptr<Sequence> sequences;
     Ptr<TextureSet> textures;
-    Ptr<void> hitShape;  // an index into boundShapes until linkHitShape()
+    Ptr<BoundShape> hitShape;  // an index into boundShapes until linkHitShape()
 };
 
 // State of an animation, inside Object at 0x70: of a sprite, or of a model.
@@ -208,6 +210,13 @@ struct Object {  // 0xb0 bytes, in objectPool
 };
 static_assert(sizeof(Object) == 0xb0);
 
+// What a collider has met.
+struct HitResult {
+    Ptr<Object> other;
+    Vec push;  // the direction of the hit, or the sum of all pushes for a collider that takes them
+    i32 depth;
+};
+
 // What an object is hit with. In colliderPool and one of the four colliderLists.
 struct Collider {
     Node node;
@@ -219,7 +228,7 @@ struct Collider {
     Vec offset;          // 0x10
     i32 shapeKind;       // 0x1c: 0 sphere, 1 box, ...
     Ptr<void> shape;     // 0x20
-    i32 unknown24[5];
+    HitResult hit;       // 0x24
     i32 radius;          // 0x38
     i32 health;          // 0x3c
     i32 damage;          // 0x40
@@ -244,10 +253,11 @@ struct Track {
 #pragma pack(pop)
 static_assert(sizeof(Track) == 0x2a);
 struct TrackShape {
-    i32 unknown0[13];
+    ModelDef model;
     i32 left, right, top, bottom;  // 0x34
     i32 from, to;                  // 0x44, along z
 };
+static_assert(sizeof(TrackShape) == 0x4c);
 
 struct View {
     i32 unknown0[5];
@@ -270,7 +280,7 @@ struct Behaviour {
     Fn step;
     u32 flags;  // 1 = to be removed
     u32 state;
-    u32 unknown18;
+    i32 counter;  // the owner's own
     i32 time;
     Ptr<Object> object;  // 0x20
     Ptr<Behaviour> children;  // 0x24

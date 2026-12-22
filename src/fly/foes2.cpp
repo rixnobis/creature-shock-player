@@ -57,9 +57,6 @@ void pullHome(const Vec& home, const Object* o, Motion* m, i32 strength) {
     m->accel = scaled(*direction, strength);
 }
 
-// Collider::unknown24[0] is the object of the collider it met.
-Ptr<Object> objectMet(const Collider* c) { return Ptr<Object>::at(u32(c->unknown24[0])); }
-
 void changeSpeed(u32 flags, i32 target, i32 slowdown, i32 recovery, i32 hold) {
     Throttle* t = throttleOfPlayer();
     t->flags = flags;
@@ -121,7 +118,7 @@ void stepBarrier(Barrier* barrier) {
     Ptr<Collider> c = o->colliders;
     bool passed = isBehind(o);
     if (passed) startDying(barrier);
-    if (isTouched(c) && objectMet(c).a == ship.a) c->damage = 0;  // it hurts the ship only once
+    if (isTouched(c) && c->hit.other.a == ship.a) c->damage = 0;  // it hurts the ship only once
     if (passed) return;
 
     switch (barrier->state) {
@@ -175,7 +172,7 @@ void stepGeyser(Geyser* geyser) {
             geyser->pause = randomBelow(0x4000) + 0x2000;
             geyser->burst = randomBelow(0x8000) + 0x14000;
             geyser->period = 1;
-            geyser->counter = 0;
+            geyser->untilFlame = 0;
             geyser->unknown30 = 0;
             geyser->unknown34 = 8;
             break;
@@ -183,14 +180,14 @@ void stepGeyser(Geyser* geyser) {
             if (!isPast(geyser->time)) break;
             geyser->state = Spitting;
             geyser->time = now + geyser->burst;
-            geyser->counter = 0;
+            geyser->untilFlame = 0;
             [[fallthrough]];
         case Spitting:
             if (isPast(geyser->time)) {
                 geyser->state = Quiet;
                 geyser->time = now + geyser->pause;
-            } else if (--geyser->counter <= 0) {
-                geyser->counter = geyser->period;
+            } else if (--geyser->untilFlame <= 0) {
+                geyser->untilFlame = geyser->period;
                 spitFlame(geyser);
             }
             break;
@@ -403,7 +400,7 @@ void stepTurboRing(TurboRing* ring) {
     Ptr<Collider> c = o->colliders;
     bool passed = isBehind(o);
     if (passed) startDying(ring);
-    if (isTouched(c) && objectMet(c)->behaviour.a == player.a)
+    if (isTouched(c) && c->hit.other->behaviour.a == player.a)
         changeSpeed(9, 0x3000, 0x1000, 0x800, 0x10000);
     if (!passed && ring->state == 1) pullHome(ring->home, o, m, 0x500);
 }
@@ -526,7 +523,7 @@ void stepLaserPost(LaserPost* post) {
     c->damage = 0x147;
     if (isTouched(c)) {
         c->damage = 0;
-        if (objectMet(c)->behaviour.a == player.a) changeSpeed(0x11, 0x809, 0x1000, 0x2000, 0x10000);
+        if (c->hit.other->behaviour.a == player.a) changeSpeed(0x11, 0x809, 0x1000, 0x2000, 0x10000);
     }
 }
 

@@ -38,7 +38,7 @@ Vec offsetInA(Contact* c, Matrix* m) {
 
 void touch(Collider* c, i32 otherList, Object* other, i32 depth, const Vec& push) {
     c->flags |= TouchedList << otherList;
-    HitResult& r = resultOf(c);
+    HitResult& r = c->hit;
     r.other = other;
     r.depth = depth;
     if (!(c->flags & TakesPush)) r.push = push;
@@ -63,7 +63,7 @@ void damage(const Contact::Side& victim, i32 victimList, Collider* attacker, i32
 void push(Collider* c, Collider* other, const Contact* contact, int sign) {
     if (!(c->flags & TakesPush) || !(other->flags & GivesPush)) return;
     c->flags |= Pushed;
-    Vec& sum = resultOf(c).push;
+    Vec& sum = c->hit.push;
     sum.x += sign * (contact->normal.x * contact->depth >> 15);
     sum.y += sign * (contact->normal.y * contact->depth >> 15);
     sum.z += sign * (contact->normal.z * contact->depth >> 15);
@@ -268,10 +268,10 @@ void applyWallHit(Collider* c, WallHit* hit) {
 WallHit* touchesTrack(Collider* c) {
     const Track* track = *static_cast<Ptr<Track>*>(c->shape.get());
     if (!track) return nullptr;
-    const u32 walls = at<u32>(track->shape->unknown0[12]);
+    const WallPlane* walls = track->shape->model.hitShape->planes;
     if (!walls) return nullptr;
     const Vec place = c->object->world - track->pos;
-    return touchesWalls(&place, &at<WallPlane>(walls), c);
+    return touchesWalls(&place, walls, c);
 }
 
 WallHit* touchesWalls(const Vec* place, const WallPlane* p, Collider* c) {

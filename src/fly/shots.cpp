@@ -1,5 +1,6 @@
 // Shots, explosions and sparks, the end of an object that blows up, and the list of what a stage has to load.
 #include "hits.h"
+#include "space.h"
 
 namespace fly {
 
@@ -186,8 +187,8 @@ Behaviour* sparkFromHit(Behaviour* b) {
     Vec at = o->world;
     if (Collider* c = o->colliders) {
         Local<Vec> direction;
-        *direction = resultOf(c).push;
-        if (c->flags & TakesPush) normalize(&resultOf(c).push, direction.get());
+        *direction = c->hit.push;
+        if (c->flags & TakesPush) normalize(&c->hit.push, direction.get());
         const i32 radius = o->anim.def->radius;
         at.x += direction->x * radius * 7 / 8 >> 15;
         at.y += direction->y * radius * 7 / 8 >> 15;
@@ -284,7 +285,7 @@ void stepWreck(Wreck* w) {
     Object* body = w->body;
     for (Blast* next = w->next; now - w->time >= next->time; w->next = ++next) {
         if (next->time < 0) {
-            if (w->unknown18 == 0) startDying(w);
+            if (w->counter == 0) startDying(w);
             break;
         }
         auto scaled = [&](i32 v) { return w->body->size * v / 0x2000; };
@@ -294,8 +295,8 @@ void stepWreck(Wreck* w) {
         const i32 size = next->options & Blast::ScaledSize ? scaled(next->size) : next->size;
 
         auto count = [&](Behaviour* b) {
-            w->unknown18++;
-            b->object->liveCount = reinterpret_cast<i32*>(&w->unknown18);
+            w->counter++;
+            b->object->liveCount = &w->counter;
             return b->object.get();
         };
         switch (next->kind) {
@@ -361,11 +362,11 @@ struct Mark {
 Mark markOf(const Asset* a) {
     switch (a->kind) {
         case Asset::Sprite:
-            return {&at<u8>(a->what.a + 0x25), 0x80};
+            return {&a->as<SpriteDef>()->flagBytes[1], 0x80};
         case Asset::Texture:
-            return {&at<u8>(a->what.a + 9), 0x80};
+            return {&a->as<ModelDef>()->flagBytes[1], 0x80};
         case Asset::Model:
-            return {&at<u8>(a->what.a + 0x4c), 1};
+            return {&a->as<CanyonTextures>()->flagBytes[0], 1};
     }
     return {nullptr, 0};
 }

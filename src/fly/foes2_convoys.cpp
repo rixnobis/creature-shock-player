@@ -335,7 +335,7 @@ void stepDrone(Drone* drone) {
     // Stays 0x3c00 ahead of the ship, at half to one and a half of its speed
     i32 late = 0x3c00 - (o->world.z - follower->object->world.z);
     m->accel.z = clamp((late << 7) / 0x80, -0xc80, 0xc80);
-    i32 speed = at<i32>(follower.a + 0x70);
+    i32 speed = static_cast<Player*>(follower.get())->forwardSpeed;
     m->ownSpeed.z = clamp(m->ownSpeed.z, (speed << 12) / 0x2000, speed * 0x3000 / 0x2000);
 
     if (!drone->route) {
