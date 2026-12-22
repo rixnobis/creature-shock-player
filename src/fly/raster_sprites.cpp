@@ -1,4 +1,5 @@
 // Sprites and background pictures: their files, and how they get into the picture; the display list of a frame.
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -16,12 +17,13 @@ bool loadSprite(SpriteDef* def) {
     char name[32];
     snprintf(name, sizeof(name), "%s.ANL", def->file.get());
     const File file = readFile(8, name);
-    if (!file.size) return false;
+    if (file.size < 2) return false;
     i16 count;
     memcpy(&count, file.data, 2);
     u8* const packed = static_cast<u8*>(allocateClear(file.size - 2));
     memcpy(packed, file.data + 2, file.size - 2);
     const u8* from = packed;
+    const u8* const end = packed + file.size - 2;
     Cel* cel = def->cels;
     for (u32 i = 0; i < u32(count); i++, cel++) {
         Face* face = static_cast<Face*>(allocateClear(sizeof(Face)));
@@ -33,10 +35,10 @@ bool loadSprite(SpriteDef* def) {
         i32 left = image->w * image->h;
         u8* to = static_cast<u8*>(allocateClear(left));
         image->pixels = to;
-        while (left) {
-            u32 run = 1;
+        while (left > 0 && from < end) {
+            i32 run = 1;
             const u8 c = *from++;
-            if (!c) run = *from++;
+            if (!c) run = std::min<i32>(*from++, left);
             memset(to, c, run);
             to += run;
             left -= run;
@@ -140,10 +142,9 @@ static void enlarge(i32 x, i32 y, u32 scale, i32 w, i32 h, const u8* pixels, u8*
         for (i32 n = down.next(); n > 0; n--, y++) {
             if (y >= ScreenHeight) return;
             if (y < 0) {
-                // Bug of the original: a sprite that is not cut at the sides counts these rows in the low 16 bits of
-                // the address only. If the picture starts less than its height above a multiple of 64 KB, the sprite
-                // is drawn 64 KB too low in memory and is not seen.
-                to = cut ? to + ScreenWidth : (to & 0xffff0000) | u16(to + ScreenWidth);
+                // The original adds this in 16 bits when the sprite is not cut at the sides. It then loses the sprite
+                // if the picture happens to lie across a multiple of 64 KB in its memory.
+                to += ScreenWidth;
                 continue;
             }
             const u8* from = pixels;
@@ -220,7 +221,7 @@ void drawSprite(const Image* image, i32 x, i32 y, u32 scale) {
 i32 loadPicture(Picture* p, const char* file) {
     const std::string path = file;
     const File f = readFile(8, path.c_str() + path.find_last_of("/\\") + 1);
-    if (!f.size) return 0;
+    if (f.size < 4) return 0;
     memcpy(p, f.data, 4);
     const u32 size = p->w * p->h;
     p->pixels = static_cast<u8*>(allocate(size));

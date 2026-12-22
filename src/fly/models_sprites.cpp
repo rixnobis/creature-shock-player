@@ -1,5 +1,6 @@
 // Objects drawn as sprites, the picture behind the canyon, and waypoints.
 #include "models.h"
+#include "stage.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -8,7 +9,6 @@
 namespace fly {
 
 namespace {
-
 
 // How many of the rising limits v has reached.
 template <size_t N>
@@ -160,19 +160,18 @@ void drawShip(Object* o, Vec* pos) {
     enlist(face, SpriteLayer, pos->z);
 }
 
-void drawPanorama(Panorama* p) {
-    if (p->kind != 1) return;
+void drawBackdrop(const Backdrop* b) {
+    if (!b->ready) return;
     auto shift = [](i32 camera, i32 most, i32 range) {
         i32 s = camera * most / range;
         return s < 0 ? std::max(s, -most) : std::min(s, most);
     };
     auto turn = [](i32 angle, i32 pixels) { return angle * pixels / Degree >> 3; };
-    i32 x = p->middleX + shift(camera.x, p->shiftX, p->cameraRangeX) + turn(cameraAngle.y, p->perYaw);
-    i32 y = p->height / 2 - p->horizon - turn(cameraAngle.x, p->perPitch) +
-            shift(camera.y, p->shiftY, p->cameraRangeY);
-    y = y < 0 ? 0 : std::min(y, p->height - 1);
-    x = x < 0 ? 0 : std::min(x, p->lastX);
-    showPicture(&p->picture, x, y, backbuffer);
+    i32 x = b->middleX + shift(camera.x, b->shiftX, b->farX) + turn(cameraAngle.y, b->perYaw);
+    i32 y = b->height / 2 - b->horizon - turn(cameraAngle.x, b->perPitch) + shift(camera.y, b->shiftY, b->farY);
+    y = y < 0 ? 0 : std::min(y, b->height - 1);
+    x = x < 0 ? 0 : std::min(x, b->largestX);
+    showPicture(&b->picture, x, y, backbuffer);
 }
 
 // Called with each palette that is loaded; there is nothing to do for it.

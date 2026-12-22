@@ -12,17 +12,16 @@ bool beginMission(i32 mission);  // false: there is no such mission
 bool missionFrame();             // false: the mission is over, nothing was drawn
 bool endMission();               // true: the ship came through
 
-
 // What lies behind the canyon. It shifts as the ship moves and turns.
 struct Backdrop {
     i32 width, height;
     char file[0x40];
-    i32 farX, farY;  // 0x48, places of the ship at which it has shifted all the way
+    i32 farX, farY;  // 0x48, places of the camera at which it has shifted all the way
     i32 horizon;
     i32 shiftY;
-    i32 margin;  // 0x58
-    i32 turnY, turnX;
-    i32 centre;       // 0x64, of the screen
+    i32 margin;               // 0x58
+    i32 perPitch, perYaw;     // 0x5c, pixels for 8 degrees
+    i32 centre;               // 0x64, of the screen
     i32 smallestX;    // 0x68
     i32 largestX;     // 0x6c, of the picture's column at the left of the screen
     i32 shownWidth;   // 0x70
@@ -81,7 +80,6 @@ struct SpawnKind {
     i32 unknown8;
     Fn start;
 };
-
 
 FLY_VAR(Ptr<Track>, canyonStart, 0x8ee20);
 FLY_VAR(Ptr<Object>, canyonObjects, 0x10d07c);  // the pieces in view

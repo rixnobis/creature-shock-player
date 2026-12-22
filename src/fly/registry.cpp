@@ -1,6 +1,6 @@
-// Every translated function under the address it had in SHOCK.EXE: tables and scripts of the game call by address.
-#include <cstdio>
-#include <cstdlib>
+// Every function under the address it had in SHOCK.EXE: tables and scripts of the game call by address.
+#include <stdexcept>
+#include <string>
 #include <unordered_map>
 
 #include "functions.h"
@@ -25,8 +25,7 @@ u32 callAddress(u32 address, const Regs& r) {
     auto i = map.find(address);
     if (i != map.end()) return i->second(r);
     if (missing) return missing(address, r);
-    fprintf(stderr, "flying mission: no function for %x\n", address);
-    abort();
+    throw std::runtime_error("flying mission: no function for address " + std::to_string(address));
 }
 
 }  // namespace fly

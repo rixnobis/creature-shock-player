@@ -4,7 +4,7 @@
 
 namespace fly {
 
-// A number that runs through a table, one entry a frame. Pool 0x75438, list 0x7544c.
+// A number that runs through a table, one entry a frame. In cyclePool and `cycles`.
 struct Cycle {
     Node node;
     u32 owner;
@@ -28,7 +28,7 @@ struct Camera : Behaviour {
 };
 static_assert(sizeof(Camera) == 0x6c);
 
-// The sound effects, loaded by 0x25104.
+// The sound effects, see loadSounds().
 FLY_VAR(Ptr<u8>, enemyLaserSound, 0xc0da4);
 FLY_VAR(Ptr<u8>, laserSound, 0xc0da8);
 FLY_VAR(Ptr<u8>, bigExplosionSound, 0xc0dac);
@@ -36,7 +36,7 @@ FLY_VAR(Ptr<u8>, explosionSound, 0xc0db0);
 FLY_VAR(Ptr<u8>, engineSound, 0xc0db4);
 FLY_VAR(Ptr<u8>, smallExplosionSound, 0xc0db8);
 
-// An object that is in view this frame. Pool 0x75578, list 0xd2b48, the farthest first.
+// An object that is in view this frame. In sightingPool and `sightings`, the farthest first.
 struct Sighting {
     Node node;
     Ptr<Object> object;

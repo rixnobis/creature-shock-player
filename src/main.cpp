@@ -410,6 +410,7 @@ class Player {
             ImGui::Combo("Light-gun scene", &gallery_, "500\000501\000502\000503\000504 (never used)\000505\000506\000507\000508\0");
             ImGui::SameLine();
             if (ImGui::Button("Shoot")) job_ = [this] { playGallery(gallery_); };
+            ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted("Flying missions");
             ImGui::SameLine();
             if (ImGui::Button("Space")) job_ = [this] { playFlight(0); };
