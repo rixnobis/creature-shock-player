@@ -161,8 +161,6 @@
       <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <!-- Numbers wrap around: the flying missions count on it, as the original did. -->
-      <AdditionalOptions>/d2UndefIntOverflow- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -182,8 +180,6 @@
       <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <!-- Numbers wrap around: the flying missions count on it, as the original did. -->
-      <AdditionalOptions>/d2UndefIntOverflow- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -201,8 +197,6 @@
       <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <!-- Numbers wrap around: the flying missions count on it, as the original did. -->
-      <AdditionalOptions>/d2UndefIntOverflow- %(AdditionalOptions)</AdditionalOptions>
       <AdditionalIncludeDirectories>$(SolutionDir)..\third_party\imgui;$(SolutionDir)..\third_party\imgui\backends;$(SolutionDir)..\third_party\SDL\include;$(SolutionDir)..\third_party\Nuked-OPL3;$(SolutionDir)..\third_party\TinySoundFont</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
@@ -224,8 +218,6 @@
       <PreprocessorDefinitions>_CRT_SECURE_NO_WARNINGS;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <!-- Numbers wrap around: the flying missions count on it, as the original did. -->
-      <AdditionalOptions>/d2UndefIntOverflow- %(AdditionalOptions)</AdditionalOptions>
       <AdditionalIncludeDirectories>$(SolutionDir)..\third_party\imgui;$(SolutionDir)..\third_party\imgui\backends;$(SolutionDir)..\third_party\SDL\include;$(SolutionDir)..\third_party\Nuked-OPL3;$(SolutionDir)..\third_party\TinySoundFont</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
