@@ -1,6 +1,9 @@
 #include "robot.h"
 
 #include <algorithm>
+#include <bitset>
+#include <deque>
+#include <set>
 #include <fstream>
 #include <sstream>
 
@@ -46,6 +49,62 @@ bool Recorder::frame(Host& host) {
     return ok_;
 }
 
+int wayOut(const LevelRun& l) {
+    using Flags = std::bitset<256>;
+    struct State {
+        uint32_t node;
+        Flags flags;
+        bool leaving;
+        int first;  // -1 for where we are
+    };
+    auto key = [](const State& s) {
+        return std::make_tuple(s.node, s.leaving, s.flags.to_string());
+    };
+    State start{l.node, {}, l.leaving, -1};
+    for (size_t i = 0; i < l.flags.size() && i < start.flags.size(); i++) start.flags[i] = l.flags[i] != 0;
+    std::deque<State> todo{start};
+    std::set<decltype(key(start))> seen{key(start)};
+    constexpr size_t LIMIT = 100000;
+    while (!todo.empty() && seen.size() < LIMIT) {
+        State s = todo.front();
+        todo.pop_front();
+        // As LevelRun::scan(), but following everything that may be taken.
+        std::vector<std::pair<int, uint32_t>> ways;
+        bool done = false;
+        for (int i = 0;; i++) {
+            Graph::Entry e = l.graph.at(s.node, i);
+            size_t p = (uint16_t)e.param & 0xff;
+            if (e.op == op::End) break;
+            if (e.op == op::SkipIfSet || e.op == op::SkipIfClear) {
+                i += s.flags[p] == (e.op == op::SkipIfSet);
+            } else if (e.op == op::SetFlag) {
+                s.flags[p] = (uint16_t)e.operand != 0;
+            } else if (e.op == op::Ambush || e.op == op::AmbushReturn) {
+                i++;
+            } else if (e.op == op::LevelDone) {
+                if (l.level != 2 || s.leaving) done = true;
+                s.leaving = true;
+            } else if (e.op == op::Scene || e.op == op::Play || e.op == op::ShootStage) {
+                ways = {{0, (uint32_t)e.operand}};  // over whatever came before it
+            } else if (e.op > op::Play && e.op <= 0x140) {
+                // Of two entries for the same part of the screen, the first gets the click.
+                if (std::ranges::find(ways, (int)e.op, &std::pair<int, uint32_t>::first) == ways.end())
+                    ways.push_back({e.op, (uint32_t)e.operand});
+            } else if (e.op == op::Vary || e.op == op::IfBeaten || e.op == op::IfTimer ||
+                       (e.op >= op::IfBeaten0 && e.op <= op::IfBeatenEnd)) {
+                ways.push_back({0, (uint32_t)e.operand});
+            }
+        }
+        if (done) return std::max(s.first, 0);
+        for (auto [click, to] : ways) {
+            if (to == 0xffff) to = l.returnNode;
+            State n{to, s.flags, s.leaving, s.first < 0 ? click : s.first};
+            if (l.graph.valid(to) && seen.insert(key(n)).second) todo.push_back(n);
+        }
+    }
+    return -1;
+}
+
 void AutoRobot::walk(LevelRun& l, Mouse& m) {
     struct Spot {
         uint32_t zone;
@@ -60,10 +119,15 @@ void AutoRobot::walk(LevelRun& l, Mouse& m) {
         m = {x_, y_, true, false};
         return;
     }
+    if (!again) return;
     const Spot* pick = nullptr;
     int fewest = 1 << 30;
+    way_ = wayOut(l);
+    lost_ += way_ < 0;
+    chosen_ = false;
+    if (way_ == 0 && !l.fight) return;
     for (const Spot& s : SPOTS) {
-        if (Graph::zoneAt(s.x, s.y, l.zones) != s.zone) continue;
+        if (Graph::zoneAt(s.x, s.y, l.zones) != s.zone || (way_ > 0 && (int)s.zone != way_)) continue;
         if (int n = taken_[{l.node, s.zone}]; n < fewest) {
             fewest = n;
             pick = &s;
@@ -81,8 +145,8 @@ void AutoRobot::frame(Host& host, Mouse& mouse, bool& bomb, bool& key) {
     LevelRun* l = *level_;
     if (++frame_ > frames_) {
         if (l)
-            std::printf("stopped at %04x after %zu choices, %d shots, %d hits\n", l->node, taken_.size(),
-                        l->player.shots, l->player.hits);
+            std::printf("stopped at %04x after %zu choices (%d without a way), %d shots, %d hits\n", l->node,
+                        taken_.size(), lost_, l->player.shots, l->player.hits);
         throw Quit{};
     }
     if (!l) {
@@ -94,6 +158,7 @@ void AutoRobot::frame(Host& host, Mouse& mouse, bool& bomb, bool& key) {
         mouse.right = true;
         return;
     }
+    if (l->fight && l->player.health * 2 < l->player.maxHealth && l->player.bombs > 0 && frame_ % 30 == 0) bomb = true;
     if (l->fight == 2) {
         if (!l->aim) return;
         mouse.x = 160 + std::clamp(l->aimX, -40, 40);
@@ -115,14 +180,14 @@ void AutoRobot::frame(Host& host, Mouse& mouse, bool& bomb, bool& key) {
                 }
             if (mouse.left) return;
         }
-        mouse.right = l->player.ammo > 8;
+        mouse.right = l->player.ammo > 0 && l->fmv.damage() > 0;
         // Turning away as a target falls loses the kill until the next hit, so most videos are left alone.
-        if (l->video != fightVideo_) fightVideos_++;
+        if (l->video != fightVideo_ || l->frame < fightFrame_) fightVideos_++;
         fightVideo_ = l->video;
+        fightFrame_ = l->frame;
         if (fightVideos_ % 6 == 0) walk(*l, mouse);
         return;
     }
-    if (l->player.health * 4 < l->player.maxHealth && l->player.bombs > 0) bomb = true;
     if (l->frame > 5) walk(*l, mouse);
 }
 

@@ -41,7 +41,13 @@ class Recorder {
     bool ok_ = true;
 };
 
-// Plays by itself: skips the story, takes the way it has taken least, shoots what it sees.
+// The shortest way from where the player is to the end of the level, as if every fight were won. Returns the
+// part of the screen to click for its first step (0x101-0x140), 0 when that step needs no click, -1 when
+// there is no way.
+int wayOut(const LevelRun& l);
+
+// Plays by itself: skips the story, goes for the end of the level, shoots what it sees. Where it finds no way it
+// takes the one it has taken least.
 class AutoRobot : public Robot {
   public:
     AutoRobot(LevelRun** level, const bool* missionMenu, int frames, Recorder* recorder)
@@ -54,9 +60,10 @@ class AutoRobot : public Robot {
     int frames_, frame_ = 0;
     Recorder* recorder_;
     std::map<std::pair<uint32_t, uint32_t>, int> taken_;
+    int lost_ = 0;  // choices made without knowing a way
     // The choice for the place the player is getting to; made once each time.
     uint32_t at_ = 0xffffffff;
-    int fightVideo_ = -1, fightVideos_ = 0;
+    int fightVideo_ = -1, fightFrame_ = 0, fightVideos_ = 0, way_ = 0;
     int seen_ = 0, x_ = 0, y_ = 0;
     bool chosen_ = false;
     void walk(LevelRun& l, Mouse& m);
