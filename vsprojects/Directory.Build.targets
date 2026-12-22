@@ -1,0 +1,8 @@
+<Project>
+  <!-- The C++ library goes into the program, so that nothing has to be installed to run it. -->
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <ClCompile>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>

@@ -11,6 +11,13 @@
 #include "shoot.h"
 #include "story.h"
 
+#ifdef _WIN32
+#include <io.h>
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
+
 namespace {
 
 void usage(const char* self) {
@@ -118,16 +125,23 @@ class Player {
             settingsPath_ = std::string(dir) + "settings.txt";
             SDL_free(dir);
             settings.load(settingsPath_);
+            if (!data.any())
+                for (const std::string& f : settings.folders) addFolder(f);
         }
         host.menus = [this] { menus(); };
         host.panels = [this] { panels(); };
         return true;
     }
 
-    void addFolder(const std::string& path) {
+    // Folders given in the launcher are remembered, those on the command line are not.
+    void addFolder(const std::string& path, bool window = false) {
         if (data.addRoot(path)) {
             if (!program.ok()) program.load(data);
             message_.clear();
+            if (window && std::ranges::find(settings.folders, path) == settings.folders.end()) {
+                settings.folders.push_back(path);
+                save();
+            }
         } else {
             message_ = "No Creature Shock files in " + path;
         }
@@ -268,7 +282,7 @@ class Player {
     void panels() {
         {
             std::lock_guard g(pickedLock_);
-            if (!picked_.empty()) addFolder(picked_);
+            if (!picked_.empty()) addFolder(picked_, true);
             picked_.clear();
         }
         if (!host.running()) launcher();
@@ -285,7 +299,7 @@ class Player {
         }
         ImGui::InputTextWithHint("##folder", "folder or disc image", folder_, sizeof folder_);
         ImGui::SameLine();
-        if (ImGui::Button("Add") && folder_[0]) addFolder(folder_);
+        if (ImGui::Button("Add") && folder_[0]) addFolder(folder_, true);
         ImGui::SameLine();
         if (ImGui::Button("Browse...")) SDL_ShowOpenFolderDialog(onPicked, this, nullptr, nullptr, false);
         if (!message_.empty()) ImGui::TextUnformatted(message_.c_str());
@@ -303,8 +317,9 @@ class Player {
                                     "English\0French\0German\0Italian\0Spanish\0Portuguese\0");
             if (changed) save();
             ImGui::SeparatorText("Look around");
-            ImGui::Combo("Level", &level_, "\0001\0002\0003\0");
-            level_ = std::max(level_, 1);
+            const char* levels[] = {"1", "2", "3"};
+            int l = level_ - 1;
+            if (ImGui::Combo("Level", &l, levels, 3)) level_ = l + 1;
             ImGui::InputText("Place", node_, sizeof node_, ImGuiInputTextFlags_CharsHexadecimal);
             ImGui::SameLine();
             if (ImGui::Button("Walk"))
@@ -323,7 +338,7 @@ class Player {
     }
 
     void debug() {
-        if (ImGui::Begin("Debug", &host.showDebug)) {
+        if (ImGui::Begin("Debug", &host.showDebug, ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::Text("music: %s", audio.musicName().c_str());
             if (!level) {
                 ImGui::TextUnformatted("no level running");
@@ -483,4 +498,13 @@ int run(int argc, char** argv) {
 
 }  // namespace
 
-int main(int argc, char** argv) { return run(argc, argv); }
+int main(int argc, char** argv) {
+#ifdef _WIN32
+    // Built without a console of its own; text goes to the one it was started from, if any.
+    if (_fileno(stdout) < 0 && AttachConsole(ATTACH_PARENT_PROCESS)) {
+        std::freopen("CONOUT$", "w", stdout);
+        std::freopen("CONOUT$", "w", stderr);
+    }
+#endif
+    return run(argc, argv);
+}

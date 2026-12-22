@@ -15,6 +15,7 @@ struct Settings {
     int language = 0;  // BRIEF/BRIEF.000 to .005; French is 1 and German 2, and these two are also spoken
     bool ultraSound = false;
     bool squarePixels = false;
+    std::vector<std::string> folders;  // where the game files are
 
     void load(const std::string& path);
     void save(const std::string& path) const;

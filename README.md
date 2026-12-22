@@ -17,6 +17,11 @@ No game files are included, and none will be. You need the two CDs.
 
 Not there yet: the two flying missions, 1 and 3. The player shows their story and goes on as if you had won.
 
+## Download
+
+Windows and Linux (x86-64) builds are on the
+[Releases page](https://github.com/rixnobis/creature-shock-player/releases). There is nothing to install.
+
 ## Getting the game files
 
 Any of these will do, and you can give more than one:
@@ -30,19 +35,15 @@ part of their data in the program itself. The credits play a CD track, which onl
 
 ## Playing
 
-```
-creature-shock-player --gamedata path/to/images
-```
-
-This opens a window with a launcher; *Play the game* starts from the beginning. `--help` lists what can be
-started from the command line.
+Start the player and show it where the game files are, once: type the path or use *Browse...*. *Play the game*
+then starts from the beginning. `--help` lists what can be started from the command line.
 
 | Input | Action |
 | --- | --- |
 | Left button | go where the arrow points, or fire |
 | Right button, held | shield (uses ammunition) |
 | Space, or middle button | smart bomb |
-| P | pause |
+| P | pause; also frees the mouse in the light-gun scenes, to reach the menus |
 | S, M | sound, music on and off |
 | F11, Alt+Enter | full screen |
 
@@ -67,9 +68,6 @@ make
 ```
 
 **Windows**: open `vsprojects/crshock.slnx` in Visual Studio 2026 and build.
-
-Every push is built for both on the [Actions page](https://github.com/rixnobis/creature-shock-player/actions);
-the downloads are attached to each run.
 
 ## Licence
 
