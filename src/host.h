@@ -67,8 +67,8 @@ class Host {
     std::function<void()> panels;  // extra windows
     bool showDebug = false;
     bool running() const { return game_; }
-    void drawIdle();
-    void reset();  // forget what the game that was left had going on  // one interface frame while no game is running
+    void drawIdle();  // one interface frame while no game is running
+    void reset();     // forget what the game that was left had going on
     void toggleSound();
     void toggleMusic();
     void applyVolumes();
@@ -97,7 +97,7 @@ class Host {
     Palette saved_{};
     uint32_t rng_ = 1;
 
-    bool windowed_ = false, demo_ = false, game_ = false;
+    bool windowed_ = false, game_ = false;
     float imgX_ = 0, imgY_ = 0, imgW_ = 0, imgH_ = 0;
     float barHeight_ = 0;
 

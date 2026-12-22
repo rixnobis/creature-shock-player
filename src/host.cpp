@@ -217,7 +217,10 @@ void Host::waitUntil(double t) {
         clock_ = (double)SDL_GetTicksNS() / 1e6;
         if (pauseKey_) {
             audio.pause(true);
+            bool captured = captured_;
+            captureMouse(false);  // so that it can reach the menus
             while (pauseKey_ && !quitting_ && !leaving_) drawFrame(true);
+            captureMouse(captured);
             audio.pause(false);
             double now = (double)SDL_GetTicksNS() / 1e6;
             paused_ += now - clock_;
@@ -331,18 +334,17 @@ void Host::drawFrame(bool game) {
                 ImGui::MenuItem("Game in window", nullptr, &windowed_);
                 ImGui::MenuItem("Square pixels", nullptr, &squarePixels);
                 ImGui::MenuItem("Debug window", nullptr, &showDebug);
-                ImGui::MenuItem("ImGui demo", nullptr, &demo_);
                 ImGui::Separator();
                 if (ImGui::MenuItem("Back to the launcher", nullptr, false, game)) leaving_ = true;
                 if (ImGui::MenuItem("Quit")) quitting_ = true;
                 ImGui::EndMenu();
             }
             if (menus) menus();
+            if (game && pauseKey_) ImGui::TextUnformatted("Paused");
             if (!full) barHeight_ = ImGui::GetWindowHeight();
             ImGui::EndMainMenuBar();
         }
     }
-    if (demo_) ImGui::ShowDemoWindow(&demo_);
     if (panels) panels();
 
     // The original picture is 320x200 on a 4:3 screen, so its pixels are taller than wide.

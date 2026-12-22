@@ -32,8 +32,15 @@ bool within(int v, int from, int to) { return v >= from && v < to; }
 void Settings::load(const std::string& path) {
     std::ifstream f(path);
     std::string key;
-    int v;
-    while (f >> key >> v) {
+    while (f >> key) {
+        if (key == "folder") {
+            std::string path;
+            std::getline(f >> std::ws, path);
+            folders.push_back(path);
+            continue;
+        }
+        int v;
+        if (!(f >> v)) break;
         if (key == "difficulty") difficulty = std::clamp(v, 0, 2);
         if (key == "checkpoint") checkpoint = std::clamp(v, 0, 4);
         if (key == "sound") sound = std::clamp(v, 0, 15);
@@ -48,6 +55,7 @@ void Settings::save(const std::string& path) const {
     std::ofstream f(path);
     f << "difficulty " << difficulty << "\ncheckpoint " << checkpoint << "\nsound " << sound << "\nmusic " << music
       << "\nlanguage " << language << "\nultrasound " << ultraSound << "\nsquarepixels " << squarePixels << "\n";
+    for (const std::string& folder : folders) f << "folder " << folder << "\n";
 }
 
 // ---- the story ----

@@ -25,6 +25,7 @@ class GameData {
     // `path` is a folder or a disc image (.iso, .bin, .cue). A folder may hold the game's files directly,
     // hold CRSHOCK folders, or hold the disc images. Can be called more than once.
     bool addRoot(const std::string& path);
+    bool any() const { return !sources_.empty(); }
 
     // Names are relative to the CRSHOCK folder ("SPR/PANEL.SPR") and not case sensitive.
     std::unique_ptr<DataFile> open(const std::string& name) const;

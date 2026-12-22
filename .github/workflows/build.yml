@@ -33,16 +33,20 @@ jobs:
         if: steps.sdl.outputs.cache-hit != 'true'
         run: make sdl
       - name: Build
-        run: make -j4 CXX=g++-14
+        run: make -j4 CXX=g++-14 LDFLAGS="-static-libstdc++ -static-libgcc"
       - name: Self-test
         run: ./creature-shock-player --selftest
+      - name: Collect
+        run: |
+          mkdir out
+          cp creature-shock-player README.md LICENSE out/
+          cp third_party/SDL/LICENSE.txt out/LICENSE-SDL.txt
+          cp third_party/imgui/LICENSE.txt out/LICENSE-imgui.txt
+          cp third_party/Nuked-OPL3/LICENSE out/LICENSE-Nuked-OPL3.txt
       - uses: actions/upload-artifact@v7
         with:
           name: creature-shock-player-linux-x86_64
-          path: |
-            creature-shock-player
-            README.md
-            LICENSE
+          path: out
 
   windows:
     runs-on: windows-2025-vs2026
@@ -60,8 +64,36 @@ jobs:
           find vsprojects -name '*.exe' -path '*Release*'
           cp "$(find vsprojects -name 'crshock.exe' -path '*Release*' | head -1)" out/creature-shock-player.exe
           cp README.md LICENSE out/
-          ./out/creature-shock-player.exe --selftest
+          cp third_party/SDL/LICENSE.txt out/LICENSE-SDL.txt
+          cp third_party/imgui/LICENSE.txt out/LICENSE-imgui.txt
+          cp third_party/Nuked-OPL3/LICENSE out/LICENSE-Nuked-OPL3.txt
+          ./out/creature-shock-player.exe --selftest | cat
+          test ${PIPESTATUS[0]} -eq 0
+          "$(find "/c/Program Files/Microsoft Visual Studio" -name dumpbin.exe | head -1)" -dependents out/creature-shock-player.exe
       - uses: actions/upload-artifact@v7
         with:
           name: creature-shock-player-windows-x64
           path: out
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+      - name: Pack
+        run: |
+          cd files
+          chmod +x creature-shock-player-linux-x86_64/creature-shock-player
+          tar czf creature-shock-player-linux-x86_64.tar.gz creature-shock-player-linux-x86_64
+          zip -r creature-shock-player-windows-x64.zip creature-shock-player-windows-x64
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "$GITHUB_REF_NAME" \
+            files/*.tar.gz files/*.zip
