@@ -75,6 +75,10 @@ class Host {
     int soundVolume = 15, musicVolume = 15;
     void setVolumes(int sound, int music);  // also turns both back on
     bool squarePixels = false;
+    // Part of the window kept free at the right of the picture, 0 to 1. The window grows and shrinks with it.
+    void setSide(float share);
+    float side() const { return side_; }
+    std::function<void()> onTab;
 
     bool savePicture(const std::string& path) const;  // binary PPM
 
@@ -99,7 +103,7 @@ class Host {
 
     bool windowed_ = false, game_ = false;
     float imgX_ = 0, imgY_ = 0, imgW_ = 0, imgH_ = 0;
-    float barHeight_ = 0;
+    float barHeight_ = 0, side_ = 0;
     bool barShown_ = false;
 
     void stepFlash();

@@ -26,6 +26,7 @@
     <ClInclude Include="..\..\src\host.h" />
     <ClInclude Include="..\..\src\image.h" />
     <ClInclude Include="..\..\src\level.h" />
+    <ClInclude Include="..\..\src\map.h" />
     <ClInclude Include="..\..\src\music.h" />
     <ClInclude Include="..\..\src\program.h" />
     <ClInclude Include="..\..\src\robot.h" />
@@ -43,6 +44,7 @@
     <ClCompile Include="..\..\src\image.cpp" />
     <ClCompile Include="..\..\src\level.cpp" />
     <ClCompile Include="..\..\src\main.cpp" />
+    <ClCompile Include="..\..\src\map.cpp" />
     <ClCompile Include="..\..\src\music.cpp" />
     <ClCompile Include="..\..\src\program.cpp" />
     <ClCompile Include="..\..\src\robot.cpp" />

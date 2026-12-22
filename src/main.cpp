@@ -7,6 +7,7 @@
 #include <string>
 
 #include "imgui.h"
+#include "map.h"
 #include "robot.h"
 #include "shoot.h"
 #include "story.h"
@@ -75,6 +76,8 @@ bool selfTest() {
     check("nothing between edge and middle", Graph::zoneAt(30, 100, 0x7f) == 0 && Graph::zoneAt(250, 100, 0x7f) == 0);
     check("top and bottom", Graph::zoneAt(100, 5, 0x20) == 0x120 && Graph::zoneAt(100, 195, 0x40) == 0x140);
 
+    check("map", LevelMap::placeOf(1, 0) >= 0 && LevelMap::placeOf(2, 0x5608) >= 0 && LevelMap::placeOf(3, 4) == -1);
+
     Screen s;
     Image i;
     i.w = i.h = 2;
@@ -107,7 +110,7 @@ class Player {
   public:
     Player() : audio(data), host(data, audio), story(host, program, settings) {
         story.save = [this] { save(); };
-        story.onLevel = [this](LevelRun* l) { level = l; };
+        story.onLevel = [this](LevelRun* l) { setLevel(l); };
     }
 
     GameData data;
@@ -117,6 +120,20 @@ class Player {
     Settings settings;
     Story story;
     LevelRun* level = nullptr;
+    LevelMap map;
+
+    void setLevel(LevelRun* l) {
+        level = l;
+        if (!l) return;
+        map.enter(l->level);
+        l->onNode = [this](uint32_t node) { map.visit(node); };
+    }
+
+    void showMap(int mode) {
+        if (mode != LevelMap::Off) lastMap_ = mode;
+        settings.map = mode;
+        host.setSide(mode != LevelMap::Off ? 0.4f : 0.0f);
+    }
 
     void save() {
         settings.sound = host.soundVolume;
@@ -130,6 +147,7 @@ class Player {
         if (!audio.openDevice()) SDL_Log("no sound: %s", SDL_GetError());
         if (char* dir = SDL_GetPrefPath("rixnobis", "creature-shock-player")) {
             settingsPath_ = std::string(dir) + "settings.txt";
+            map.setFolder(dir);
             SDL_free(dir);
             settings.load(settingsPath_);
             if (!data.any())
@@ -137,6 +155,8 @@ class Player {
         }
         host.menus = [this] { menus(); };
         host.panels = [this] { panels(); };
+        host.onTab = [this] { showMap(settings.map != LevelMap::Off ? LevelMap::Off : lastMap_); };
+        showMap(settings.map);
         return true;
     }
 
@@ -169,7 +189,7 @@ class Player {
             std::fprintf(stderr, "%s\n", message_.c_str());
             return;
         }
-        level = &run;
+        setLevel(&run);
         try {
             Outcome o = run.run(node);
             LevelStats s = run.stats();
@@ -184,7 +204,7 @@ class Player {
     void playGallery(int stage) {
         LevelRun run(host, program, settings.difficulty, stage < 4 ? 1 : 2);
         if (!run.load()) return;
-        level = &run;
+        setLevel(&run);
         audio.playMusic("B1G");
         try {
             runShootStage(run, program, stage);
@@ -247,6 +267,7 @@ class Player {
 
   private:
     std::string settingsPath_, message_;
+    int lastMap_ = LevelMap::Paper;
     std::function<void()> job_;
     char folder_[1024] = "", file_[64] = "INTRO/INT0_0.AVS", node_[16] = "0";
     int level_ = 1, segment_ = 0, gallery_ = 0;
@@ -278,6 +299,16 @@ class Player {
             }
             ImGui::EndMenu();
         }
+        if (ImGui::BeginMenu("Map")) {
+            constexpr const char* names[] = {"None, as in the original", "A sheet of paper to draw on",
+                                             "The answers"};
+            for (int i = 0; i < 3; i++)
+                if (ImGui::MenuItem(names[i], i != 0 && i == lastMap_ ? "Tab" : nullptr, settings.map == i)) {
+                    showMap(i);
+                    save();
+                }
+            ImGui::EndMenu();
+        }
     }
 
     void panels() {
@@ -288,6 +319,16 @@ class Player {
         }
         if (!host.running()) launcher();
         if (host.showDebug) debug();
+        if (settings.map != LevelMap::Off) {
+            ImGuiViewport* v = ImGui::GetMainViewport();
+            float w = v->WorkSize.x * host.side();
+            ImGui::SetNextWindowPos({v->WorkPos.x + v->WorkSize.x - w, v->WorkPos.y});
+            ImGui::SetNextWindowSize({w, v->WorkSize.y});
+            ImGui::Begin("Map", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
+            map.draw((LevelMap::Mode)settings.map, level ? level->facing : 0);
+            ImGui::End();
+        }
     }
 
     void launcher() {
