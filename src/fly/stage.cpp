@@ -1,4 +1,5 @@
 // A flying mission from start to end, and what every mission needs: colours, sounds and tables.
+#include "pilot.h"
 #include "stage.h"
 
 #include <cmath>
@@ -19,15 +20,13 @@ FLY_VAR(Ptr<Behaviour>, lastEnemy, 0x75380);  // the first mission is won when i
 FLY_VAR(Ptr<Script>, waves, 0x75384);
 FLY_VAR(Ptr<Object>, target, 0x75388);  // what the enemies aim at
 FLY_VAR(u32, frameCount, 0x7538c);
-FLY_VAR(u32, input, 0x75ab4);
 FLY_VAR(u8, shipDestroyed, 0x75abc);
 FLY_VAR(u8, canyonLeft, 0x75abd);  // the ship is at the canyon's end
 FLY_VAR(u8, muteExplosion, 0x76b54);  // the next one
 FLY_VAR(i32, hitDifficulty, 0x76a18);
-FLY_VAR(Ptr<void>, hudObjects, 0x76a50);
-FLY_VAR(u8, cameraLevel, 0xc0f04);  // the camera never turns
-FLY_VAR(Ptr<Behaviour>, cameraBehaviour, 0xbfd44);
-FLY_VAR(BackgroundPicture, stars, 0xbfd3c);
+FLY_VAR(Ptr<OverlayEntry>, hudObjects, 0x76a50);
+FLY_VAR(Ptr<Behaviour>, canyonCamera, 0xbfd44);
+FLY_VAR(Picture, starPicture, 0xbfd3c);
 FLY_VAR(Backdrop, canyonBackdrop, 0x79b04);
 FLY_VAR(Asset, asteroidAssets, 0x75b9c);
 FLY_VAR(Asset, canyonAssets, 0x7ad4a);
@@ -40,7 +39,6 @@ FLY_VAR(Ptr<u8>, shownPicture, 0xbe668);
 
 FLY_VAR(SpriteDef, shipSprite, 0xb1850);
 FLY_VAR(SpriteDef, laserSprite, 0xb1974);
-FLY_VAR(SpriteDef, explosionSprite, 0xb1f0c);
 FLY_VAR(SpriteDef, shieldSprite, 0x878b0);
 FLY_VAR(Face, sparkFace, 0xb1f4c);
 
@@ -59,21 +57,12 @@ FLY_VAR(Palette, missionPalette, 0xc06a4);
 FLY_VAR(Ptr<u8>, colourTable, 0xe1e88);  // 5:5:5 to a palette index
 
 using Noise = i32[256];
-FLY_VAR(Noise, noise, 0xc09a4);
+FLY_VAR(Noise, noiseNumbers, 0xc09a4);
 
-FLY_VAR(Ptr<u8>, enemyLaserSound, 0xc0da4);
-FLY_VAR(Ptr<u8>, laserSound, 0xc0da8);
-FLY_VAR(Ptr<u8>, explosion2Sound, 0xc0dac);
-FLY_VAR(Ptr<u8>, explosion1Sound, 0xc0db0);
-FLY_VAR(Ptr<u8>, engineSound, 0xc0db4);
-FLY_VAR(Ptr<u8>, explosion0Sound, 0xc0db8);
 
 u32 arenaMark;  // how full the scratch arena was before the mission
 
-u32 readClock() { return call<u32>(Fn{0x19f96}); }
-void setTimerRate(i32 hertz) { call(Fn{0x13f30}, hertz); }
-void setPalette(const Palette& palette) { call(Fn{0x19e38}, &palette[0]); }
-void fadeOut(const Palette& palette) { call(Fn{0x19f69}, &palette[0]); }
+u8* bytesOf(Palette& palette) { return &palette[0].red; }
 
 // The two missions have a set of pictures each for the same sprites; the file names differ in the last digit.
 void useSpritesOf(i32 mission) {
@@ -91,7 +80,7 @@ void setSparkTexture(i32 left, i32 top, i32 right, i32 bottom) {
 }
 
 void takePlayer() {
-    player = call<Behaviour*>(Fn{0x2fef0}, 0, 0);
+    player = static_cast<Behaviour*>(makePlayer());
     ship = player->object;
     shipMotion = ship->motion;
     shipCollider = ship->colliders;
@@ -100,18 +89,18 @@ void takePlayer() {
 }
 
 void moveObjects() {
-    call(Fn{0x2685e});  // behaviours
-    call(Fn{0x25d4d});  // motion
-    if (stage != 3) call(Fn{0x3b879});  // collisions
+    runAllBehaviours();  // behaviours
+    moveEverything();  // motion
+    if (stage != 3) findHits();  // collisions
 }
 
 // Adds a list of objects and what hangs on them to the visible ones, sorted by distance.
-void collectVisible(Object* list) { call(Fn{0x2a655}, list); }
+void collectVisible(Object* list) { sightObjects(list); }
 
-void startShapes() { call(Fn{0x401b2}); }
+void startShapes() { clearDisplayList(); }
 void drawShapes() {
-    call(Fn{0x40258});
-    call(Fn{0x40281});
+    endDisplayList();
+    drawDisplayList();
 }
 
 bool missionOver() {
@@ -143,17 +132,17 @@ bool prepareMission() {
 void missionLeft() {}
 
 bool setUpMission() {
-    call(Fn{0x40113});                 // the lists of shapes to draw
-    call(Fn{0x28e67}, &cameraMatrix);  // no turn
+    setUpFaces();                 // the lists of shapes to draw
+    setIdentity(&cameraMatrix);  // no turn
     now = 0;
     hitDifficulty = difficulty;
-    call(Fn{0x2a514});  // objects
-    call(Fn{0x3b670});  // colliders
+    forgetObjects();  // objects
+    resetColliders();  // colliders
     resetMotions();
-    call(Fn{0x26703});  // behaviours
-    call(Fn{0x2428b});
-    call(Fn{0x3b288});  // hudObjects
-    call(Fn{0x40807});
+    removeAllBehaviours();  // behaviours
+    forgetCycles();
+    resetOverlay();  // hudObjects
+    resetWaypoints();
     cameraLevel = 0;
     muteExplosion = 0;
     canyonLeft = 0;
@@ -163,12 +152,12 @@ bool setUpMission() {
             scenery->flags |= 1;
             call(scenery->start);
             loadAsteroids();
-            call(Fn{0x2ecdd}, 0);
+            startLight(0);
             takePlayer();
-            call(Fn{0x319be}, 0, 0);
-            call(Fn{0x31a0c}, 0, 0);
-            call(Fn{0x3b37a}, player, 0);  // health display
-            call(Fn{0x252a9}, player, Fn{0x253a3});
+            addSaturn();
+            addFarPlanet();
+            showShield(static_cast<Player*>(player.get()));  // health display
+            followWithCamera(player, address::followInSpace);
             cameraLevel = 1;
             setScriptGlobals();
             waves = startScript(nullptr, &waveScript);
@@ -178,14 +167,14 @@ bool setUpMission() {
             scenery->flags &= ~1u;
             loadCanyon();
             resetCanyonObjects();
-            call(Fn{0x2ecdd}, 1);
-            call(Fn{0x2b542});
+            startLight(1);
+            preparePlanes();
             takePlayer();
-            call(Fn{0x3b37a}, player, 0);  // health display
-            cameraBehaviour = call<Behaviour*>(Fn{0x252a9}, player, Fn{0x25676});
+            showShield(static_cast<Player*>(player.get()));  // health display
+            canyonCamera = static_cast<Behaviour*>(followWithCamera(player, address::followInCanyon));
             enterCanyon(canyonStart, true, target, &cameraObject);
             // The drone that flies ahead.
-            call(Fn{0x39c3e}, static_cast<CanyonShip*>(player.get())->piece, player);
+            makeDrone(static_cast<Player*>(player.get())->track, player);
             resetSpawns();
             canyonReady();
             waves = nullptr;
@@ -197,7 +186,7 @@ bool setUpMission() {
 }
 
 bool tearDownMission() {
-    call(Fn{0x26703});
+    removeAllBehaviours();
     if (stage == Asteroids) freeAssets(assetOwner, &asteroidAssets);
     if (stage == Canyon) freeAssets(assetOwner, &canyonAssets);
     return true;
@@ -206,7 +195,7 @@ bool tearDownMission() {
 bool canyonReady() { return true; }
 
 bool loadAsteroids() {
-    loadPicture(&stars, "STARS.BKL");
+    loadPicture(&starPicture, "STARS.BKL");
     useSpritesOf(Asteroids);
     setSparkTexture(0x80, 0x18, 0x83, 0x1f);
     loadAssets(assetOwner, &asteroidAssets);
@@ -233,56 +222,56 @@ bool beginMission(i32 mission) {
     makeAngleTables();
     if (!setUpMission()) return false;
 
-    arenaMark = call<u32>(Fn{0x1a123});
+    arenaMark = scratchMark();
     drawTarget = backbuffer;
-    call(Fn{0x1466a}, 160, 100);  // mouse to the middle
+    placeMouse(160, 100);  // mouse to the middle
     loadSounds();
     setTimerRate(30);
     frameStart = readClock();
     clockNow = frameStart + FirstFrame;
     frameTime = FirstFrame;
     now = 0x147;
-    call(Fn{0x18ae2}, mission + 1, 2);  // music
-    call(Fn{0x307b9}, &input);
+    playCd(mission + 1, 2);  // music
+    readInput(&controlBits);
     return true;
 }
 
 bool missionFrame() {
-    call(Fn{0x25205}, 5);  // the engine
+    playEffect(5);  // the engine
     if (missionOver()) return false;
 
     frameCount++;
     if (stage != 3) memset(backbuffer, 0, ScreenBytes);
-    call(Fn{0x307b9}, &input);
+    readInput(&controlBits);
     moveObjects();
 
     startShapes();
     if (stage == Asteroids) {
-        call(Fn{0x155e7}, &stars, 0, 0, backbuffer);
+        showPicture(&starPicture, 0, 0, backbuffer);
         drawShapes();
         startShapes();
     } else if (stage == Canyon)
-        call(Fn{0x2c2e5}, &canyonBackdrop);
+        drawPanorama(reinterpret_cast<Panorama*>(&canyonBackdrop));
 
-    call(Fn{0x2d290});  // empties the display list
+    startDrawLists();  // empties the display list
     if (scenery->flags & 1) call(scenery->step);
-    call(Fn{0x2a4eb});  // empties the list of visible objects
+    forgetSightings();  // empties the list of visible objects
     if (stage == Canyon) {
-        showCanyon(static_cast<CanyonCamera*>(cameraBehaviour.get())->piece);
+        showCanyon(static_cast<Camera*>(canyonCamera.get())->track);
         collectVisible(canyonObjects);
     }
-    collectVisible(nearObjects);
+    collectVisible(as<Object>(objects));
     scenery->view->farthest = 128000;
-    collectVisible(farObjects);
+    collectVisible(as<Object>(farObjects));
     scenery->view->farthest = 92160;
-    call(Fn{0x2a786});  // each visible object makes its faces
-    call(Fn{0x3b335}, hudObjects);
-    call(Fn{0x2ea39});  // draws them all
+    drawSightings();  // each visible object makes its faces
+    drawOverlay(hudObjects);
+    drawFrame();  // draws them all
     drawShapes();
-    call(Fn{0x148c0}, backbuffer, shownPicture);
+    showFrame(backbuffer, shownPicture);
 
     clockNow = readClock();
-    call(Fn{0x19f9c}, 0xb40000 / (clockNow - frameStart));  // waits for the end of the frame
+    waitForFrame(0xb40000 / (clockNow - frameStart));
     clockNow = readClock();
     i32 time = (clockNow - frameStart) / ClockPerTime;
     if (time < LongestFrame) frameTime = time;  // after a longer one, time goes on as before
@@ -292,27 +281,18 @@ bool missionFrame() {
 }
 
 bool endMission() {
-    call(Fn{0x190ba});  // music
-    call(Fn{0x18678});  // sounds
+    stopCd();  // music
+    stopSounds();  // sounds
     tearDownMission();
     memset(backbuffer, 0, ScreenBytes);
     freeAngleTables();
     missionLeft();
     restoreColours();
-    release(stars.pixels);  // the second mission has no stars and frees those of the first once more
+    release(starPicture.pixels);  // the second mission has no stars and frees those of the first once more
     freeSounds();
-    callStack(Fn{0x1a129}, arenaMark);
+    releaseScratch(arenaMark);
     setTimerRate(15);
     return !(player->flags & 1);
-}
-
-void loadPicture(BackgroundPicture* picture, const char* name) {
-    File file = readFile(8, name);
-    if (!file.size) return;
-    memcpy(picture, file.data, 4);
-    u32 bytes = picture->width * picture->height;
-    picture->pixels = static_cast<u8*>(allocate(bytes));
-    memcpy(picture->pixels, file.data + 4, bytes);
 }
 
 // ---- Tables ----
@@ -338,7 +318,7 @@ void freeAngleTables() {
 
 void makeNoise() {
     seedRandom(0);
-    for (i32& value : noise) value = random() & 0xfff;
+    for (i32& value : noiseNumbers) value = random() & 0xfff;
 }
 
 // ---- Colours ----
@@ -349,7 +329,7 @@ void loadColours(i32 mission) {
     File file = readFile(8, name);
     memcpy(missionPalette, file.data, file.size < sizeof missionPalette ? file.size : sizeof missionPalette);
     missionPalette[0] = {0, 0, 0};
-    call(Fn{0x407d3}, &missionPalette[0]);
+    usePalette(bytesOf(missionPalette));
 
     constexpr u32 TableBytes = 0x8000;
     snprintf(name, sizeof name, "LEVEL%d.COL", mission + 1);
@@ -360,35 +340,35 @@ void loadColours(i32 mission) {
     } else
         colourTable = nullptr;
 
-    call(Fn{0x19dd9}, &outerPalette[0]);
-    fadeOut(outerPalette);
+    readPalette(bytesOf(outerPalette));
+    fadeOut(bytesOf(outerPalette));
     memset(shownPicture, 0, ScreenBytes);
-    setPalette(missionPalette);
+    setPalette(bytesOf(missionPalette));
 }
 
 void restoreColours() {
-    fadeOut(missionPalette);
+    fadeOut(bytesOf(missionPalette));
     memset(shownPicture, 0, ScreenBytes);
     release(colourTable);
-    setPalette(outerPalette);
+    setPalette(bytesOf(outerPalette));
 }
 
 // ---- Sounds ----
 
 void loadSounds() {
-    explosion1Sound = loadSound("EXP1.VOC");
-    explosion2Sound = loadSound("EXP2.VOC");
-    explosion0Sound = loadSound("EXP0.VOC");
+    explosionSound = loadSound("EXP1.VOC");
+    bigExplosionSound = loadSound("EXP2.VOC");
+    smallExplosionSound = loadSound("EXP0.VOC");
     laserSound = loadSound("LSR_SLF.VOC");
     enemyLaserSound = loadSound("LSR_NME.VOC");
     engineSound = loadSound("SHIP.VOC");
 }
 
 void freeSounds() {
-    for (u8* voc : {explosion1Sound.get(), explosion2Sound.get(), explosion0Sound.get(), laserSound.get(),
+    for (u8* voc : {explosionSound.get(), bigExplosionSound.get(), smallExplosionSound.get(), laserSound.get(),
                     enemyLaserSound.get(), engineSound.get()})
         release(voc);
-    call(Fn{0x18678});  // stops the sounds
+    stopSounds();  // stops the sounds
 }
 
 }  // namespace fly

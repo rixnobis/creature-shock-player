@@ -6,7 +6,7 @@ FLY(0x2321f, void, texturePolygon, u8* picture, const Image* texture, i32 count,
 FLY(0x23c1c, void, fillSpan, u8* picture, i32 x0, i32 x1, i32 y, u8 colour)
 FLY_STACK(0x23c7a, void, textureSpan, u8* to, const struct Side* left, const Side* right, i32 y, const Image* image)
 FLY_STACK(0x23de5, void, textureSpan256, u8* to, const Side* left, const Side* right, i32 y, const Image* image)
-FLY(0x23f22, u32, squareRoot, u32 v)
+FLY(0x23f22, i32, squareRoot, u32 v)
 FLY(0x243c3, bool, loadSprite, SpriteDef* def)
 FLY(0x2466c, bool, unloadSprite, SpriteDef* def)
 FLY(0x13e7a, void, drawSprite, const Image* image, i32 x, i32 y, u32 scale)

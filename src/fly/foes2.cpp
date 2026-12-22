@@ -14,15 +14,15 @@ FLY_VAR(i32, stageDifficulty, 0x76a18);
 FLY_VAR(Matrix, flameTurn, 0xd7058);
 FLY_VAR(i32, swings, 0x76a06);  // the angles a loose stalactite swings to, in turns to either side
 
-const FoeKind& kindOf(const Placement* place) { return (&firstKind)[place->kind]; }
+const FoeKind& kindOf(const Spawn* place) { return (&firstKind)[place->kind]; }
 
-Vec positionOf(const Vec& origin, const Placement* place) {
+Vec positionOf(const Vec& origin, const Spawn* place) {
     return origin + Vec{place->x, place->y, place->z};
 }
 
 void setCanyonFlags(Object* o) { o->flags |= 0x5000; }
 
-Ptr<Object> makePlaced(const Placement* place, const Vec& pos) {
+Ptr<Object> makePlaced(const Spawn* place, const Vec& pos) {
     const FoeKind& kind = kindOf(place);
     Ptr<Object> o = makeFixture(kind.flags & 2, &pos, &place->angle, kind.def);
     addToScene(o);
@@ -57,7 +57,7 @@ void pullHome(const Vec& home, const Object* o, Motion* m, i32 strength) {
     Local<Vec> way, direction;
     *way = home - o->world;
     i32 distance = lengthOf(*way);
-    call(Fn{0x28dc4}, way.get(), direction.get());
+    normalize(way.get(), direction.get());
     i32 stray = distance < 0x280 ? distance : distance > 0x500 ? 0 : 0x500 - distance;
     stray = stray * 0x71c / 0x80;
     i32 pitch = randomBelow(stray + stray) - stray;
@@ -72,11 +72,11 @@ void pullHome(const Vec& home, const Object* o, Motion* m, i32 strength) {
 Ptr<Object> objectMet(const Collider* c) { return Ptr<Object>::at(u32(c->unknown24[0])); }
 
 void changeSpeed(u32 flags, i32 target, i32 slowdown, i32 recovery, i32 hold) {
-    Ptr<Throttle> t = throttleOfPlayer();
+    Throttle* t = throttleOfPlayer();
     t->flags = flags;
     t->target = target;
-    t->slowdown = slowdown;
-    t->recovery = recovery;
+    t->rate = slowdown;
+    t->returnRate = recovery;
     t->hold = hold;
 }
 
@@ -92,11 +92,11 @@ Object* makeFixture(u8 isSprite, const Vec* pos, const ShortAngle* angle, void* 
     setName(o->name, 0x71724);
     o->anim.model = static_cast<ModelDef*>(def);
     if (isSprite) {
-        call(Fn{0x2474a}, &o->anim);
+        startAnimation(&o->anim);
         o->flags = 0;
         o->draw = DrawSprite;
     } else {
-        call(Fn{0x2a2ab}, &o->anim);
+        startModelAnimation(&o->anim);
         o->flags = 0x100002;
         o->draw = DrawModel;
     }
@@ -107,17 +107,17 @@ Object* makeFixture(u8 isSprite, const Vec* pos, const ShortAngle* angle, void* 
 
 // ---- Barriers: slide aside when they are shot ----
 
-Behaviour* makeLeftBarrier(const Track* track, const Placement* place) {
+Behaviour* makeLeftBarrier(const Track* track, const Spawn* place) {
     return makeBarrier(makePlaced(place, positionOf(track->pos, place)), 1);
 }
 
-Behaviour* makeRightBarrier(const Track* track, const Placement* place) {
+Behaviour* makeRightBarrier(const Track* track, const Spawn* place) {
     return makeBarrier(makePlaced(place, positionOf(track->pos, place)), 2);
 }
 
 Behaviour* makeBarrier(Object* o, u32 opens) {
     giveMotion(o, 0x4a);
-    Barrier* barrier = newFoeFor<Barrier>(o, Fn{0x36f1f}, 0x7172b);
+    Barrier* barrier = newFoeFor<Barrier>(o, address::stepBarrier, 0x7172b);
     barrier->opens = opens;
     giveCollider(o, 0x1611, 0x333, 0x666, &at<Box>(0x7640c));
     addBehaviour(barrier);
@@ -158,9 +158,9 @@ void stepBarrier(Barrier* barrier) {
 
 // ---- Geysers ----
 
-Behaviour* makeGeyser(const Track* track, const Placement* place) {
+Behaviour* makeGeyser(const Track* track, const Spawn* place) {
     Ptr<Object> o = makePlaced(place, positionOf(track->pos, place));
-    Geyser* geyser = newFoeFor<Geyser>(o, Fn{0x37240}, 0x71733);
+    Geyser* geyser = newFoeFor<Geyser>(o, address::stepGeyser, 0x71733);
     giveCollider(o, 0x1611, 0x51, 0x51);
     addBehaviour(geyser);
     return geyser;
@@ -231,7 +231,7 @@ Behaviour* spitFlame(Behaviour* geyser) {
 
 Behaviour* makeFlame(const Vec* pos, const Vec* angle, i32 speed) {
     constexpr u32 Name = 0x7173a;
-    Behaviour* flame = newFoe<Behaviour>(Fn{0x376dc}, Name);
+    Behaviour* flame = newFoe<Behaviour>(address::stepFlame, Name);
     Ptr<Object> o = takeObject();
     setName(o->name, Name);
     connect(flame, o);
@@ -254,9 +254,9 @@ void stepFlame(Behaviour* flame) {
 
 // ---- Laser pods ----
 
-Behaviour* makeLaserPod(Track* track, const Placement* place) {
+Behaviour* makeLaserPod(Track* track, const Spawn* place) {
     Ptr<Object> o = makePlaced(place, positionOf(track->pos, place));
-    LaserPod* pod = newFoeFor<LaserPod>(o, Fn{0x37891}, 0x71741);
+    LaserPod* pod = newFoeFor<LaserPod>(o, address::stepLaserPod, 0x71741);
     o->colliders = takeCollider(o, 0x1610);
     o->colliders->damage = 0x51;
     pod->track = track;
@@ -285,7 +285,7 @@ Behaviour* ejectPodGun(Behaviour* pod, Track* track) {
 
 PodGun* makePodGun(const Vec* pos) {
     constexpr u32 Name = 0x7174a;
-    PodGun* gun = newFoe<PodGun>(Fn{0x37b78}, Name);
+    PodGun* gun = newFoe<PodGun>(address::stepPodGun, Name);
     Ptr<Object> o = takeObject();
     setName(o->name, Name);
     connect(gun, o);
@@ -354,7 +354,7 @@ void stepPodGun(PodGun* gun) {
 
 // ---- Proximity mines ----
 
-Behaviour* makeProximityMine(const Track* track, const Placement* place) {
+Behaviour* makeProximityMine(const Track* track, const Spawn* place) {
     Vec direction;
     ShortAngle angle;
     randomDirection(&direction, &angle);
@@ -363,7 +363,7 @@ Behaviour* makeProximityMine(const Track* track, const Placement* place) {
     const FoeKind& kind = kindOf(place);
     Ptr<Object> o = makeFixture(kind.flags & 2, &pos, &angle, kind.def);
     addToScene(o);
-    ProximityMine* mine = newFoeFor<ProximityMine>(o, Fn{0x37ff0}, 0x7174e);
+    ProximityMine* mine = newFoeFor<ProximityMine>(o, address::stepProximityMine, 0x7174e);
     mine->home = home;
     o->flags |= 0x40000000;
     mine->trigger = takeCollider(o, 0x1214);
@@ -386,7 +386,7 @@ void stepProximityMine(ProximityMine* mine) {
         freeCollider(&mine->trigger);
         finish(mine);
     } else if (isHit(mine->trigger)) {
-        call(Fn{0x3dde5}, &o->world, mine->trigger->radius);
+        explosionAt(&o->world, mine->trigger->radius);
         freeCollider(&mine->trigger);
         finish(mine);
     } else if (mine->state == 0)
@@ -395,7 +395,7 @@ void stepProximityMine(ProximityMine* mine) {
 
 // ---- Turbo rings: throw the ship forward ----
 
-Behaviour* makeTurboRing(const Track* track, const Placement* place) {
+Behaviour* makeTurboRing(const Track* track, const Spawn* place) {
     Vec direction;
     ShortAngle angle;
     randomDirection(&direction, &angle);
@@ -405,7 +405,7 @@ Behaviour* makeTurboRing(const Track* track, const Placement* place) {
     const FoeKind& kind = kindOf(place);
     Ptr<Object> o = makeFixture(kind.flags & 2, &pos, &angle, kind.def);
     addToScene(o);
-    TurboRing* ring = newFoeFor<TurboRing>(o, Fn{0x39a10}, 0x71766, 1);
+    TurboRing* ring = newFoeFor<TurboRing>(o, address::stepTurboRing, 0x71766, 1);
     ring->home = home;
     o->colliders = takeCollider(o, 0x210);
     o->colliders->radius = 0x400;
@@ -427,18 +427,18 @@ void stepTurboRing(TurboRing* ring) {
 
 // ---- Laser gates: two posts with a beam between them ----
 
-Behaviour* makeLaserGate(const Track* track, const Placement* place) {
+Behaviour* makeLaserGate(Track* track, const Spawn* place) {
     // The other post stands in this piece of the canyon or in one next to it
     u32 wanted = place->kind == 4 ? 5 : 7;
-    const Track* pieces[] = {track, track->before[1] ? track->before[1] : track->before[0],
+    Track* pieces[] = {track, track->before[1] ? track->before[1] : track->before[0],
                              track->next[0] ? track->next[0] : track->next[1]};
-    for (const Track* piece : pieces)
-        if (auto* other = call<const Placement*>(Fn{0x40ceb}, piece, wanted))
+    for (Track* piece : pieces)
+        if (auto* other = findSpawn(piece, wanted))
             return connectLaserPosts(&track->pos, place, &piece->pos, other);
     return nullptr;
 }
 
-Behaviour* connectLaserPosts(const Vec* origin, const Placement* place, const Vec* origin2, const Placement* place2) {
+Behaviour* connectLaserPosts(const Vec* origin, const Spawn* place, const Vec* origin2, const Spawn* place2) {
     Vec pos = positionOf(*origin, place);
     LaserPost* post = makeLaserPost(&pos, &place->angle, kindOf(place).def);
     if (!post) return nullptr;
@@ -464,7 +464,7 @@ Behaviour* connectLaserPosts(const Vec* origin, const Placement* place, const Ve
 LaserPost* makeLaserPost(const Vec* pos, const ShortAngle* angle, void* def) {
     Ptr<Object> o = makeFixture(0, pos, angle, def);
     addToScene(o);
-    LaserPost* post = newFoeFor<LaserPost>(o, Fn{0x39624}, 0x7175e);
+    LaserPost* post = newFoeFor<LaserPost>(o, address::stepLaserPost, 0x7175e);
     o->colliders = takeCollider(o, 0x1610);
     o->colliders->damage = 0x51;
     addBehaviour(post);
@@ -549,12 +549,12 @@ void stepLaserPost(LaserPost* post) {
 
 // ---- Spiders ----
 
-Behaviour* makeSpider(Track* track, const Placement* place) {
+Behaviour* makeSpider(Track* track, const Spawn* place) {
     // On a wall; the canyon has two widths
     const Vec& wall = at<Vec>(track->flags & 0x40 ? 0x76946 : 0x76952);
     Vec pos = positionOf(track->pos, place) + Vec{place->x < 0 ? wall.x : -wall.x, wall.y, wall.z};
     Ptr<Object> o = makePlaced(place, pos);
-    Spider* spider = newFoeFor<Spider>(o, Fn{0x3aac8}, 0x7177b);
+    Spider* spider = newFoeFor<Spider>(o, address::stepSpider, 0x7177b);
     spider->onLeft = place->x <= 0;
     if (!spider->onLeft) o->flags2 |= 0x40;  // mirrored
     giveCollider(o, 0x1611, 0x199, 0x199);
@@ -584,7 +584,7 @@ void stepSpider(Spider* spider) {
 
 // ---- Stalactites: shake loose and fall ----
 
-Behaviour* makeStalactite(const Track* track, const Placement* place) {
+Behaviour* makeStalactite(const Track* track, const Spawn* place) {
     const FoeKind& kind = kindOf(place);
     const ShortAngle* angle = &at<ShortAngle>(0x769ca);
     Vec pos = positionOf(track->pos, place);
@@ -592,7 +592,7 @@ Behaviour* makeStalactite(const Track* track, const Placement* place) {
     // The part that falls hangs on the root
     Ptr<Object> tip = makeFixture(kind.flags & 2, &at<Vec>(0x769be), angle, kind.def);
     tip->world = pos;
-    Stalactite* falling = newFoeFor<Stalactite>(tip, Fn{0x3af7b}, 0x71782, 1);
+    Stalactite* falling = newFoeFor<Stalactite>(tip, address::stepStalactite, 0x71782, 1);
     falling->floor = track->shape->bottom - place->y - 0x500;
     giveMotion(tip, 0xda);
     giveCollider(tip, 0x1611, 0x333, 0xcc, &at<Box>(0x769d0));
@@ -604,7 +604,7 @@ Behaviour* makeStalactite(const Track* track, const Placement* place) {
     addToScene(top);
     link(&top->children, &tip->node);
     tip->parent = top;
-    Stalactite* root = newFoeFor<Stalactite>(top, Fn{0x3af7b}, 0x71789);
+    Stalactite* root = newFoeFor<Stalactite>(top, address::stepStalactite, 0x71789);
     root->isRoot = 1;
     giveMotion(top, 0xca);
     addBehaviour(root);
@@ -612,7 +612,7 @@ Behaviour* makeStalactite(const Track* track, const Placement* place) {
 }
 
 static void showSparks(Behaviour* b, Collider* c) {
-    for (i32 i = 0; i < 4; i++) call(Fn{0x3e210}, b);
+    for (i32 i = 0; i < 4; i++) attachedSparkFromHit(b);
     c->flagBytes[2] &= ~Touched;
 }
 
@@ -669,11 +669,11 @@ void stepStalactite(Stalactite* s) {
     }
 }
 
-Behaviour* makeStalagmite(const Track* track, const Placement* place) {
+Behaviour* makeStalagmite(const Track* track, const Spawn* place) {
     const FoeKind& kind = kindOf(place);
     Vec pos = positionOf(track->pos, place);
     Ptr<Object> o = makeFixture(kind.flags & 2, &pos, &at<ShortAngle>(0x769e8), kind.def);
-    Behaviour* b = newFoeFor<Behaviour>(o, Fn{0x36b92}, 0x71794);
+    Behaviour* b = newFoeFor<Behaviour>(o, address::stepObstacle, 0x71794);
     giveCollider(o, 0x1611, 0x333, 0xcc, &at<Box>(0x769ee));
     addBehaviour(b);
     addToScene(o);

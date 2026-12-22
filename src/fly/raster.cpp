@@ -8,7 +8,7 @@
 
 namespace fly {
 
-u32 squareRoot(u32 v) { return u32(std::sqrt(double(v))); }
+i32 squareRoot(u32 v) { return u32(std::sqrt(double(v))); }
 
 // ---- Clipping ----
 

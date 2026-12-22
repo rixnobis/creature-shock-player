@@ -4,27 +4,23 @@
 namespace fly {
 
 namespace {
-FLY_VAR(Ptr<Node>, objects, 0xd7050);
-FLY_VAR(Ptr<Node>, behaviours, 0x754b0);
 FLY_VAR(Ptr<Object>, aimedAt, 0x75388);
 FLY_VAR(Ptr<Matrix>, shooterMatrix, 0xd2b44);
 FLY_VAR(Ptr<Track>, trackOfShots, 0x76ab4);  // never set by the game: its shots fly through the walls
 FLY_VAR(u8, nextIsSilent, 0x76b54);          // the next explosion makes no sound
 FLY_VAR(u32, sparkRandom, 0x76b50);          // place in the table of random numbers
 FLY_VAR(Motion, sparkMotion, 0x76b55);       // shared by all sparks
-FLY_VAR(SpriteDef, explosionSprite, 0xb1f0c);
-FLY_VAR(ModelDef, sparkModel, 0xb20f8);
 
-constexpr Fn DrawSprite{0x2c4e9}, DrawModel{0x2d39e};
-constexpr Fn StepShot{0x3d843}, StepExplosion{0x3df02}, StepWreck{0x3e601};
+constexpr Fn DrawSprite = address::drawAsSprite, DrawModel = address::drawAsModel;
+constexpr Fn StepShot = address::stepShot, StepExplosion = address::stepExplosion, StepWreck = address::stepWreck;
 
 // Names of objects, eight bytes at most, are in the program.
 constexpr u32 ShotName = 0x717a4, ExplosionName = 0x717ac, AttachedExplosionName = 0x717b2, SparkName = 0x717b9,
               WreckName = 0x717bf;
 void setName(char* name, u32 from) { strcpy(name, &at<char>(from)); }
 
-Behaviour* newBehaviour(Fn step, u32 size, u32 name) {
-    Ptr<Behaviour> b = call<Behaviour*>(Fn{0x2677f}, step, size, 0);
+Behaviour* namedBehaviour(Fn step, u32 size, u32 name) {
+    Ptr<Behaviour> b = newBehaviour(step, size, 0);
     setName(b->name, name);
     return b;
 }
@@ -34,68 +30,68 @@ void join(Behaviour* b, Ptr<Object> o) {
     o->behaviour = b;
 }
 
-void show(Behaviour* b) {
+void addToWorld(Behaviour* b) {
     link(&objects, &b->object->node);
     link(&behaviours, &b->node);
 }
 
 Shot* newShot(Behaviour* shooter, const Projectile* p, const Vec* at, const Vec* speed, bool isModel) {
-    Shot* shot = static_cast<Shot*>(newBehaviour(StepShot, sizeof(Shot), ShotName));
+    Shot* shot = static_cast<Shot*>(namedBehaviour(StepShot, sizeof(Shot), ShotName));
     shot->shooter = shooter->object;
 
-    Ptr<Object> o = call<Object*>(Fn{0x2a809});
+    Ptr<Object> o = newObject();
     setName(o->name, ShotName);
     join(shot, o);
     if (isModel) {
         o->flags = 0x109002;
         o->anim.model = p->model;
-        call(Fn{0x2a2ab}, &o->anim);
+        startModelAnimation(&o->anim);
         o->draw = DrawModel;
     } else {
         o->flags = 0x9000;
         o->anim.def = p->sprite;
-        call(Fn{0x2474a}, &o->anim);
+        startAnimation(&o->anim);
         o->draw = DrawSprite;
     }
-    call(Fn{0x2a996}, o.get());
+    setNaturalSize(o.get());
     o->pos = *at;
     giveMotion(o, 0x5a);
     o->motion->speed = *speed;
     o->colliders = addCollider(o, 0x1f50, Sphere, o->flags >> 12 & 3, nullptr);
     o->colliders->damage = stage == 0 ? 0x199 : 0xf5;
     shot->time = now + p->life;
-    show(shot);
+    addToWorld(shot);
     return shot;
 }
 
 Behaviour* newExplosion(const Vec* at, i32 radius, u32 name, u32 motionFlags) {
-    if (!nextIsSilent) call(Fn{0x25205}, 0);
+    if (!nextIsSilent) playEffect(0);
     nextIsSilent = 0;
-    Behaviour* b = newBehaviour(StepExplosion, sizeof(Behaviour), name);
-    Ptr<Object> o = call<Object*>(Fn{0x2a809});
+    Behaviour* b = namedBehaviour(StepExplosion, sizeof(Behaviour), name);
+    Ptr<Object> o = newObject();
     setName(o->name, ExplosionName);
     join(b, o);
     o->flags = 0x2e000;
     o->draw = DrawSprite;
     o->anim.def = &explosionSprite;
-    call(Fn{0x2474a}, &o->anim);
-    call(Fn{0x2a8c1}, o.get(), radius);
+    startAnimation(&o->anim);
+    setSize(o.get(), radius);
     o->pos = *at;
     giveMotion(o, motionFlags);
     o->flags2 = 0x24;
-    show(b);
+    addToWorld(b);
     return b;
 }
 
-i32 randomAngle(i32 range) { return call<i32>(Fn{0x24f58}, &sparkRandom, range); }
+i32 randomAngle(i32 range) { return noise(&sparkRandom, range); }
 }  // namespace
 
 Behaviour* fire(Behaviour* shooter, Weapon* weapon) {
     Object* from = shooter->object;
     Object* target = aimedAt;
     Local<Vec> at, angle, speed;
-    shooterMatrix = call<Matrix*>(Fn{0x2816d}, from);
-    call(Fn{0x29669}, &weapon->muzzle, at.get(), shooterMatrix.get());
+    shooterMatrix = worldMatrix(from);
+    turn(&weapon->muzzle, at.get(), shooterMatrix.get());
     at->x += from->world.x;
     at->y += from->world.y;
     at->z += from->world.z;
@@ -105,9 +101,9 @@ Behaviour* fire(Behaviour* shooter, Weapon* weapon) {
         if (flags & Weapon::AtShip) {
             // The two angles are the wrong way round, x is up and down everywhere else: such a shot goes astray.
             const Vec d = {target->world.x - at->x, target->world.y - at->y, target->world.z - at->z};
-            const i32 level = call<i32>(Fn{0x23f22}, d.z * d.z + d.x * d.x);
-            angle->y = -call<i32>(Fn{0x28038}, d.y, level);
-            angle->x = call<i32>(Fn{0x28038}, d.x, d.z);
+            const i32 level = squareRoot(d.z * d.z + d.x * d.x);
+            angle->y = -arcTangent(d.y, level);
+            angle->x = arcTangent(d.x, d.z);
         } else {
             angle->x = from->worldAngle.x + weapon->angle.x;
             angle->y = from->worldAngle.y + weapon->angle.y;
@@ -125,8 +121,8 @@ Behaviour* fire(Behaviour* shooter, Weapon* weapon) {
         if (flags & Weapon::Straight)
             *speed = {0, 0, weapon->speed};
         else {
-            const i32 sinX = call<i32>(Fn{0x27ee4}, angle->x), sinY = call<i32>(Fn{0x27ee4}, angle->y);
-            const i32 cosX = call<i32>(Fn{0x27eb7}, angle->x), cosY = call<i32>(Fn{0x27eb7}, angle->y);
+            const i32 sinX = sine(angle->x), sinY = sine(angle->y);
+            const i32 cosX = cosine(angle->x), cosY = cosine(angle->y);
             speed->x = (cosX * sinY >> 19) * weapon->speed >> 11;
             speed->y = (-sinX >> 4) * weapon->speed >> 11;
             speed->z = (cosX * cosY >> 19) * weapon->speed >> 11;
@@ -136,7 +132,7 @@ Behaviour* fire(Behaviour* shooter, Weapon* weapon) {
 }
 
 Behaviour* makeSpriteShot(Behaviour* shooter, Projectile* p, Vec* at, Vec*, Vec* speed) {
-    call(Fn{0x25205}, 3);
+    playEffect(3);
     return newShot(shooter, p, at, speed, false);
 }
 
@@ -158,18 +154,18 @@ Behaviour* makeModelShot(Behaviour* shooter, Projectile* p, Vec* at, Vec* angle,
 void stepShot(Shot* shot) {
     Object* o = shot->object;
     if (shot->walls) {
-        call(Fn{0x40b22}, &shot->track, &o->world);
+        followPiece(&shot->track, &o->world);
         if (!shot->track || shot->walls->flags & HitWall) {
             dropCollider(&shot->walls);
             nextIsSilent = 1;
             explode(shot);
-            call(Fn{0x268a1}, shot);
+            startDying(shot);
             return;
         }
     }
     if (o->colliders->flags & 0xf * TouchedList || now - shot->time >= 0) {
         if (shot->walls) dropCollider(&shot->walls);
-        call(Fn{0x268a1}, shot);
+        startDying(shot);
     }
 }
 
@@ -192,7 +188,7 @@ Behaviour* explosionAt(const Vec* at, i32 radius) { return newExplosion(at, radi
 void stepExplosion(Behaviour* b) {
     Object* o = b->object;
     const bool played = o->motion->flags & 0x1000 && o->flags & 0x20000;
-    if (o->world.z < camera.z || played) call(Fn{0x268a1}, b);
+    if (o->world.z < camera.z || played) startDying(b);
 }
 
 // A spark on the skin of an object, at the side where it was hit.
@@ -203,13 +199,15 @@ Behaviour* sparkFromHit(Behaviour* b) {
     if (Collider* c = o->colliders) {
         Local<Vec> direction;
         *direction = resultOf(c).push;
-        if (c->flags & TakesPush) call(Fn{0x28dc4}, &resultOf(c).push, direction.get());
+        if (c->flags & TakesPush) normalize(&resultOf(c).push, direction.get());
         const i32 radius = o->anim.def->radius;
         at.x += direction->x * radius * 7 / 8 >> 15;
         at.y += direction->y * radius * 7 / 8 >> 15;
         at.z += direction->z * radius * 7 / 8 >> 15;
     }
-    Vec angle = {};
+    // The original forgets to set the roll. What it finds there is the size of the screen in bytes, which the main
+    // loop has left on the stack.
+    Vec angle = {0, 0, 320 * 200};
     if (o->motion) {  // backwards, within 30 degrees
         angle.x = randomAngle(0x2aaa) + o->worldAngle.x + 0x8000 - 0x1555;
         angle.y = randomAngle(0x2aaa) + o->worldAngle.y - 0x1555;
@@ -239,19 +237,19 @@ Behaviour* attachedSparkFromHit(Behaviour* b) {
 }
 
 Behaviour* sparkAt(const Vec* at, const Vec* angle) {
-    Ptr<Object> o = call<Object*>(Fn{0x2a809});
+    Ptr<Object> o = newObject();
     setName(o->name, SparkName);
     o->flags = 0x10e002;
     o->draw = DrawModel;
     o->anim.model = &sparkModel;
-    call(Fn{0x2a2ab}, &o->anim);
-    call(Fn{0x2a996}, o.get());
+    startModelAnimation(&o->anim);
+    setNaturalSize(o.get());
     o->pos = *at;
     o->angle = *angle;
     o->motion = &sparkMotion;
-    Behaviour* b = call<Behaviour*>(Fn{0x26969}, o.get(), 0x2000);
+    Behaviour* b = removeAfter(o.get(), 0x2000);
     o->flags2 = 0x24;
-    show(b);
+    addToWorld(b);
     return b;
 }
 
@@ -259,11 +257,11 @@ Behaviour* sparkAt(const Vec* at, const Vec* angle) {
 Behaviour* blowUp(Behaviour* b, Blast* script) {
     Ptr<Object> o = b->object;
     auto dropChildren = [&] {
-        while (b->children) call(Fn{0x267d5}, b->children.get());
+        while (b->children) removeBehaviour(b->children.get());
     };
     Wreck* w;
     if (b->size < sizeof(Wreck)) {
-        w = static_cast<Wreck*>(newBehaviour(StepWreck, sizeof(Wreck), WreckName));
+        w = static_cast<Wreck*>(namedBehaviour(StepWreck, sizeof(Wreck), WreckName));
         w->flags = b->flags;
         w->object = o;
         o->behaviour = w;
@@ -271,7 +269,7 @@ Behaviour* blowUp(Behaviour* b, Blast* script) {
         b->object = nullptr;
         dropChildren();
         link(&b->node.next, &w->node);
-        call(Fn{0x268a1}, b);
+        startDying(b);
     } else {
         w = static_cast<Wreck*>(b);
         w->step = StepWreck;
@@ -286,7 +284,7 @@ Behaviour* blowUp(Behaviour* b, Blast* script) {
         Motion* m = o->motion;
         if (m->flags & 0x40) {
             m->accel = {};
-            if (m->flags & 0x20) call(Fn{0x29669}, &m->ownSpeed, &m->speed, call<Matrix*>(Fn{0x2816d}, o));
+            if (m->flags & 0x20) turn(&m->ownSpeed, &m->speed, worldMatrix(o));
         }
         m->flags |= 0x80;
         m->flags &= ~0x220;
@@ -303,7 +301,7 @@ void stepWreck(Wreck* w) {
     Object* body = w->body;
     for (Blast* next = w->next; now - w->time >= next->time; w->next = ++next) {
         if (next->time < 0) {
-            if (w->unknown18 == 0) call(Fn{0x268a1}, w);
+            if (w->unknown18 == 0) startDying(w);
             break;
         }
         auto scaled = [&](i32 v) { return w->body->size * v / 0x2000; };
@@ -324,11 +322,11 @@ void stepWreck(Wreck* w) {
                 o->parent = nullptr;
                 link(&body->children, &o->node);
                 o->parent = body;
-                call(Fn{0x265e1}, o);
+                placeInWorld(o);
                 break;
             }
             case Blast::Drifting:
-                call(Fn{0x29669}, at.get(), at.get(), call<Matrix*>(Fn{0x2816d}, body));
+                turn(at.get(), at.get(), worldMatrix(body));
                 at->x += body->world.x;
                 at->y += body->world.y;
                 at->z += body->world.z;
@@ -342,33 +340,33 @@ void stepWreck(Wreck* w) {
                 break;
         }
     }
-    call(Fn{0x2681c}, w->children.get());
+    runBehaviours(w->children.get());
 }
 
 // ---- What a stage loads ----
 
-bool loadAsset(Asset* a) {
+bool loadAsset(const Asset* a) {
     switch (a->kind) {
         case Asset::Sprite:
-            return call<bool>(Fn{0x243c3}, a->def);
+            return loadSprite(a->as<SpriteDef>());
         case Asset::Texture:
-            return call<bool>(Fn{0x29e69}, a->def);
+            return loadModelTextures(a->as<ModelDef>());
         case Asset::Model:
-            return call<bool>(Fn{0x2a0bf}, a->def);
+            return loadCanyonTextures(a->as<CanyonTextures>());
     }
     return false;
 }
 
-void unloadAsset(Asset* a) {
+void unloadAsset(const Asset* a) {
     switch (a->kind) {
         case Asset::Sprite:
-            call(Fn{0x2466c}, a->def);
+            unloadSprite(a->as<SpriteDef>());
             break;
         case Asset::Texture:
-            call(Fn{0x2a004}, a->def);
+            dropModelTextures(a->as<ModelDef>());
             break;
         case Asset::Model:
-            call(Fn{0x2a257}, a->def);
+            dropCanyonTextures(a->as<CanyonTextures>());
             break;
     }
 }
@@ -382,34 +380,34 @@ struct Mark {
 Mark markOf(const Asset* a) {
     switch (a->kind) {
         case Asset::Sprite:
-            return {&at<u8>(a->def + 0x25), 0x80};
+            return {&at<u8>(a->what.a + 0x25), 0x80};
         case Asset::Texture:
-            return {&at<u8>(a->def + 9), 0x80};
+            return {&at<u8>(a->what.a + 9), 0x80};
         case Asset::Model:
-            return {&at<u8>(a->def + 0x4c), 1};
+            return {&at<u8>(a->what.a + 0x4c), 1};
     }
     return {nullptr, 0};
 }
 }  // namespace
 
-void markLoaded(Asset* a) {
+void markLoaded(const Asset* a) {
     if (Mark m = markOf(a); m.byte) *m.byte |= m.bit;
 }
 
-bool isLoaded(Asset* a) {
+bool isLoaded(const Asset* a) {
     const Mark m = markOf(a);
     return !m.byte || *m.byte & m.bit;
 }
 
 // The first entry of a list is skipped in both.
-bool allLoaded(Asset* list) {
-    Asset* a = list + 1;
+bool allLoaded(const Asset* list) {
+    const Asset* a = list + 1;
     while (a->kind && isLoaded(a)) a++;
     return !a->kind;
 }
 
-bool noneLoaded(Asset* list) {
-    Asset* a = list + 1;
+bool noneLoaded(const Asset* list) {
+    const Asset* a = list + 1;
     while (!isLoaded(a)) a++;
     return !a->kind;
 }

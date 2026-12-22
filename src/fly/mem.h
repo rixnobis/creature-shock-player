@@ -26,7 +26,8 @@ constexpr u32 HeapEnd = 0xe00000;
 extern u8 mem[MemSize];
 
 // Address of something that lives in this memory; 0 for a null pointer.
-inline u32 addressOf(const void* p) { return p ? u32(static_cast<const u8*>(p) - mem) : 0; }
+// It goes by integers, so that a compiler does not take it for a promise that p points into `mem`.
+inline u32 addressOf(const void* p) { return p ? u32(reinterpret_cast<uintptr_t>(p) - reinterpret_cast<uintptr_t>(mem)) : 0; }
 
 template <class T>
 struct Ptr {
@@ -127,6 +128,27 @@ T& at(u32 address) {
     return *reinterpret_cast<T*>(mem + address);
 }
 #define FLY_VAR(type, name, address) inline type& name = *reinterpret_cast<type*>(mem + address)
+
+// A local variable with an address in this memory, for functions that are called by address: an ordinary local has
+// none. The space above the heap is used as a stack.
+inline u32 localTop = HeapEnd + 0x80000;
+template <class T>
+class Local {
+  public:
+    Local() : address_(localTop) {
+        localTop += (sizeof(T) + 15) & ~15u;
+        memset(static_cast<void*>(get()), 0, sizeof(T));
+    }
+    ~Local() { localTop = address_; }
+    Local(const Local&) = delete;
+    Local& operator=(const Local&) = delete;
+    T* get() const { return &at<T>(address_); }
+    T* operator->() const { return get(); }
+    T& operator*() const { return *get(); }
+
+  private:
+    u32 address_;
+};
 
 // The original's malloc, calloc and free.
 void* allocate(u32 bytes);

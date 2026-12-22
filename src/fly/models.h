@@ -6,9 +6,6 @@
 
 namespace fly {
 
-struct Point {
-    i32 x, y;
-};
 struct Corners {
     Point at[4];
 };
@@ -53,14 +50,6 @@ struct DrawList {
 // Drawn in the order distant, models and sprites (merged by depth), overlay. A model may ask for any of them.
 enum DrawLayer { ModelLayer, SpriteLayer, DistantLayer, OverlayLayer };
 
-// A corner of a model in camera space, in the layout of models that are culled before they are turned (ModelDef flag
-// 0x10). Others have plain Vecs in the same memory.
-struct ViewPoint {
-    Vec at;
-    i32 wanted;  // -1 ends the array
-};
-static_assert(sizeof(ViewPoint) == 0x10);
-
 // A list of planes that bounds a model for hits. `plane` holds the number of a quad until preparePlanes().
 #pragma pack(push, 1)
 struct BoundPlane {
@@ -93,7 +82,8 @@ struct Panorama {
     i32 unknown64[2];
     i32 lastX;  // 0x6c
     i32 unknown70[2];
-    u8 picture[0x14];  // 0x78
+    Picture picture;   // 0x78
+    i32 unknown80[3];
     i32 middleX;       // 0x8c
     i32 shiftX;        // 0x90
     u32 kind;          // 0x94, 1 = shown
@@ -106,13 +96,6 @@ struct DistantBehaviour : Behaviour {
     Vec at;         // 0x30
     i32 slowness;   // 0x3c, the camera counts for 1 / slowness
 };
-
-struct Waypoint {
-    Node node;
-    u32 kind;
-    Vec pos;
-};
-static_assert(sizeof(Waypoint) == 0x18);
 
 constexpr i32 Degree = 0xb6;  // angles have 16 bits a turn
 
@@ -137,17 +120,16 @@ FLY_VAR(i32, celOfView25, 0x7598a);  // [5][5]
 FLY_VAR(i32, celOfShip, 0x759ee);    // [7][7]
 
 FLY_VAR(Vec, cameraAngle, 0xc0ea4);
-FLY_VAR(Ptr<Matrix>, objectMatrix, 0xd2b44);
 FLY_VAR(i32, modelVertexCount, 0xd2b80);
 FLY_VAR(i32, turnedVertexCount, 0xd2b84);
 FLY_VAR(i32, modelQuadCount, 0xd2b88);
 FLY_VAR(i32, facingQuadCount, 0xd2b8c);
 FLY_VAR(i32, quadFacing, 0xd2b90);  // [1000]
 FLY_VAR(Vec, viewVertices, 0xd3b30);
-FLY_VAR(ViewPoint, viewPoints, 0xd3b30);
+FLY_VAR(ModelPoint, viewPoints, 0xd3b30);
 FLY_VAR(FaceNode, faceNodes, 0xd709c);            // [MaxFaceNodes]
 FLY_VAR(Ptr<FaceNode>, bucketStore, 0xd9f7c);     // [MaxDrawItems][BucketCount]
-FLY_VAR(Vec, screenVertices, 0xdf0dc);            // x, y, 4 = in front of the camera
+FLY_VAR(ScreenVertex, screenVertices, 0xdf0dc);            // x, y, 4 = in front of the camera
 FLY_VAR(DrawList, drawLists, 0xe0cfc);            // one for each DrawLayer
 FLY_VAR(u32, drawItemCount, 0xe0d1c);
 FLY_VAR(DrawItem, drawItems, 0xe0d20);            // [MaxDrawItems]
@@ -165,7 +147,6 @@ FLY_VAR(Vec, modelSun, 0xe1eb8);       // sunDirection seen from the object
 FLY_VAR(Ptr<LightRange>, lightRange, 0xe1ec8);
 FLY_VAR(u8, modelMarked, 0xe1ecc);
 FLY_VAR(Corners, spareCorners, 0x10b6d8);
-FLY_VAR(Pool, waypointPool, 0x7ade0);
 
 // Where a store is full the game goes on with address 0 and writes there.
 template <class T>

@@ -16,8 +16,8 @@ constexpr i32 MissileLife = 0x8000;
 Behaviour* fireMissile(Behaviour* shooter) { return launchMissile(shooter, &at<Vec>(0x2fee4)); }
 
 Behaviour* launchMissile(Behaviour* shooter, Vec* muzzle) {
-    call(Fn{0x25205}, 4);  // its sound
-    Missile* m = create<Missile>(Fn{0x318e6}, 0x7169b, 0x8000);
+    playEffect(4);  // its sound
+    Missile* m = create<Missile>(address::stepMissile, 0x7169b, 0x8000);
     Object* o = m->object;
     m->shooter = shooter->object;
     m->time = now + MissileLife;
@@ -30,13 +30,13 @@ Behaviour* launchMissile(Behaviour* shooter, Vec* muzzle) {
     o->pos.z = shooter->object->world.z + muzzle->z;
     Ptr<Motion> motion = giveMotion(o, 0x44a);
     motion->speed.z = stage == 0 ? 0xe100 : 0x9600;
-    call(Fn{0x29669}, &motion->speed, &motion->speed, direction);
+    turn(&motion->speed, &motion->speed, direction);
 
     Ptr<Collider> c = giveCollider(o, 0x2f60);
     c->health = 0;
     c->damage = 0x333;
     if (stage == 1) {
-        m->track = static_cast<Pilot*>(shooter)->track;
+        m->track = static_cast<Player*>(shooter)->track;
         m->walls = newCollider(nullptr, 1, 3, &m->track);
         m->walls->health = 0x1fa4;
         m->walls->radius = o->anim.def->hitRadius;
@@ -51,30 +51,30 @@ void stepMissile(Behaviour* b) {
     Object* o = m->object;
     Ptr<Collider> c = o->colliders;
     if (m->walls) {
-        call(Fn{0x40b22}, &m->track, &o->world);  // on to the next piece of the canyon
+        followPiece(&m->track, &o->world);  // on to the next piece of the canyon
         if (!m->track || (m->walls->flagBytes[2] & 0x80)) {
             dropCollider(&m->walls);
-            call(Fn{0x3dd5d}, m, 0);
-            die(m);
+            explode(m);
+            startDying(m);
             return;
         }
     }
     if (isHit(c) || isPast(m->time)) {
         if (m->walls) dropCollider(&m->walls);
-        die(m);
+        startDying(m);
     }
 }
 
-// ---- Backdrop ----
+// ---- FarObject ----
 
-Behaviour* addSaturn() { return addBackdrop(&at<SpriteDef>(0x87240), &at<Vec>(0x319a6), 200, 0x31ce); }
+Behaviour* addSaturn() { return addFarObject(&at<SpriteDef>(0x87240), &at<Vec>(0x319a6), 200, 0x31ce); }
 
-Behaviour* addFarBackdrop() { return addBackdrop(&at<SpriteDef>(0x7b674), &at<Vec>(0x319b2), 200, 0x32d); }
+Behaviour* addFarPlanet() { return addFarObject(&at<SpriteDef>(0x7b674), &at<Vec>(0x319b2), 200, 0x32d); }
 
-Behaviour* addBackdrop(SpriteDef* sprite, Vec* place, i32 distance, i32 size) {
-    Backdrop* b = create<Backdrop>(Fn{0x26887}, 0x716a4, 0x2000);
+Behaviour* addFarObject(SpriteDef* sprite, Vec* place, i32 distance, i32 size) {
+    FarObject* b = create<FarObject>(address::doNothing, 0x716a4, 0x2000);
     Object* o = b->object;
-    showSprite(o, sprite, Fn{0x2cbaf});
+    showSprite(o, sprite, address::drawAsDistantSprite);
     o->pos = *place;
     o->angle = noRotation;
     giveMotion(o, 0x10);
@@ -83,7 +83,7 @@ Behaviour* addBackdrop(SpriteDef* sprite, Vec* place, i32 distance, i32 size) {
     b->twiceDistance = distance * 2;
     b->size = size;
     b->sizeRatio = (size << 8) / b->twiceDistance;
-    link(&backScene, &o->node);
+    link(&farObjects, &o->node);
     link(&behaviours, &b->node);
     return b;
 }
@@ -99,7 +99,7 @@ Behaviour* addRandomAsteroid() {
 }
 
 Behaviour* addAsteroid(Vec* place, i32 roll) {
-    Asteroid* a = create<Asteroid>(Fn{0x31e20}, 0x716ac, EnemyObject);
+    Asteroid* a = create<Asteroid>(address::stepAsteroid, 0x716ac, EnemyObject);
     Object* o = a->object;
     showSprite(o, &at<SpriteDef>(0x7b618));
     o->pos = {place->x, place->y, camera.z + place->z};
@@ -120,15 +120,15 @@ void stepAsteroid(Behaviour* b) {
     Object* o = a->object;
     Collider* c = o->colliders;
     if (isTouched(a->rock)) {
-        for (int i = 0; i < 2; i++) call(Fn{0x3df52}, a, 0);  // splinters
+        for (int i = 0; i < 2; i++) sparkFromHit(a);  // splinters
         forgetHit(a->rock);
     }
     if (isHit(c)) forgetHit(c);
     if (ahead(o) < 0xa00 || isDestroyed(c)) {
-        if (isDestroyed(c)) explode(a);
+        if (isDestroyed(c)) burst(a);
         dropCollider(&o->colliders);
         o->colliders = a->rock;  // so that it goes with the object
-        die(a);
+        startDying(a);
     }
 }
 
@@ -143,7 +143,7 @@ Behaviour* addRandomKamikaze() {
 }
 
 Behaviour* addKamikaze(Vec* pos, i32 roll) {
-    Kamikaze* k = create<Kamikaze>(Fn{0x320e9}, 0x716b1, EnemyObject);
+    Kamikaze* k = create<Kamikaze>(address::stepKamikaze, 0x716b1, EnemyObject);
     Object* o = k->object;
     showSprite(o, &at<SpriteDef>(0x852bc));
     o->pos = *pos;
@@ -168,8 +168,8 @@ void stepKamikaze(Behaviour* b) {
     }
     home(o, &k->homing, ship->world, &at<Steering>(0x75ea4));
     if (ahead(o) < 0xa00 || isDestroyed(c)) {
-        if (isDestroyed(c)) explode(k);
-        die(k);
+        if (isDestroyed(c)) burst(k);
+        startDying(k);
     }
 }
 
@@ -186,12 +186,12 @@ Behaviour* addRandomMineLayer() {
 }
 
 Behaviour* addMineLayer(i32 radius, i32 wakeAt, i32 mines, i32 height, i32 roll) {
-    Behaviour* hub = create<Behaviour>(Fn{0x324dc}, 0x716b6, 4);
+    Behaviour* hub = create<Behaviour>(address::stepMineLayerHub, 0x716b6, 4);
     hub->object->pos = {0, 0, camera.z};
     hub->object->angle = {0, 0, roll};
     addToWorld(hub);
 
-    MineLayer* layer = create<MineLayer>(Fn{0x32524}, 0x716be, EnemyObject);
+    MineLayer* layer = create<MineLayer>(address::stepMineLayer, 0x716be, EnemyObject);
     Object* o = layer->object;
     showSprite(o, &at<SpriteDef>(0x86fa4));
     o->pos = {radius, height, 0};
@@ -208,7 +208,7 @@ Behaviour* addMineLayer(i32 radius, i32 wakeAt, i32 mines, i32 height, i32 roll)
 }
 
 void stepMineLayerHub(Behaviour* hub) {
-    if (hub->children->flags & 1) die(hub);
+    if (hub->children->flags & 1) startDying(hub);
     stepChildren(hub);
 }
 
@@ -223,8 +223,8 @@ void stepMineLayer(Behaviour* b) {
         flash(o);
     }
     if (isDestroyed(c)) {
-        explode(layer);
-        die(layer);
+        burst(layer);
+        startDying(layer);
         return;
     }
 
@@ -255,7 +255,7 @@ void stepMineLayer(Behaviour* b) {
             }
             break;
         case FlyBack:
-            if (ahead(o) < 0x780) die(layer);
+            if (ahead(o) < 0x780) startDying(layer);
             break;
     }
 }
@@ -263,7 +263,7 @@ void stepMineLayer(Behaviour* b) {
 Behaviour* addMine(Vec* pos) { return dropMine(nullptr, nullptr, pos, nullptr, nullptr); }
 
 Behaviour* dropMine(Behaviour*, void*, Vec* pos, Vec*, Vec*) {
-    Behaviour* mine = create<Behaviour>(Fn{0x32896}, 0x716c6, 0x9000);
+    Behaviour* mine = create<Behaviour>(address::stepMine, 0x716c6, 0x9000);
     Object* o = mine->object;
     showSprite(o, &at<SpriteDef>(0x871e4));
     o->pos = *pos;
@@ -279,12 +279,12 @@ void stepMine(Behaviour* b) {
     Object* o = b->object;
     Collider* c = o->colliders;
     if (o->world.z < camera.z) {
-        die(b);
+        startDying(b);
         return;
     }
     if (b->state == Armed) {
         if (isHit(c)) {
-            explode(b);
+            burst(b);
             o->flags |= 4;
             c->flags |= 0x2004;
             b->state = Exploding;
@@ -292,7 +292,7 @@ void stepMine(Behaviour* b) {
     } else if (b->state == Exploding) {
         c->damage -= Fading;
         if (c->damage <= 0)
-            die(b);
+            startDying(b);
         else
             c->radius += c->damage / Fading * 0x1aa;
     }
@@ -309,7 +309,7 @@ Behaviour* addRandomManta() {
 }
 
 Behaviour* addManta(Vec* pos, Vec* angle, i32 speed) {
-    Manta* manta = create<Manta>(Fn{0x32b9c}, 0x716cb, EnemyObject);
+    Manta* manta = create<Manta>(address::stepManta, 0x716cb, EnemyObject);
     Object* o = manta->object;
     showSprite(o, &at<SpriteDef>(0x8697c));
     o->pos = *pos;
@@ -347,19 +347,19 @@ void stepManta(Behaviour* b) {
     }
     if (o->angle.x > 0x2000) motion->turn.x = 0;
     if (o->world.z < camera.z || isDestroyed(c)) {
-        if (isDestroyed(c)) explode(manta);
+        if (isDestroyed(c)) burst(manta);
         if (manta->gun) {  // the two count as one enemy, alive as long as the gun is
             manta->gun->object->liveCount = o->liveCount;
             o->liveCount = nullptr;
         }
-        die(manta);
+        startDying(manta);
     }
     stepChildren(manta);
 }
 
 Behaviour* addMantaGun(Behaviour* b) {
     Manta* manta = static_cast<Manta*>(b);
-    MantaGun* gun = create<MantaGun>(Fn{0x32e6e}, 0x716d1, EnemyObject);
+    MantaGun* gun = create<MantaGun>(address::stepMantaGun, 0x716d1, EnemyObject);
     Object* o = gun->object;
     showSprite(o, &at<SpriteDef>(0x86c18));
     giveMotion(o, 0x10);
@@ -381,7 +381,7 @@ static void setFree(MantaGun* gun) {
     unlink(&o->node);
     o->parent = nullptr;
     o->pos = o->world;
-    link(&scene, &o->node);
+    link(&objects, &o->node);
     o->worldAngle = o->angle = towardsShip;
     unlink(&gun->node);
     link(&behaviours, &gun->node);
@@ -401,8 +401,8 @@ void stepMantaGun(Behaviour* b) {
         flash(o);
     }
     if (ahead(o) < 0xa00 || isDestroyed(c)) {
-        if (isDestroyed(c)) explode(gun);
-        die(gun);
+        if (isDestroyed(c)) burst(gun);
+        startDying(gun);
         return;
     }
 
@@ -427,7 +427,7 @@ void stepMantaGun(Behaviour* b) {
             }
             break;
         case Turning:
-            if (call<bool>(Fn{0x278a5}, o, gun->yaw, gun->pitch, &at<Steering>(0x75efc))) {
+            if (turnTowards(o, gun->yaw, gun->pitch, &at<Steering>(0x75efc))) {
                 fire(gun, &mantaGunShot);
                 gun->time = now + mantaGunShot.interval;
                 gun->state = Waiting;
@@ -457,7 +457,7 @@ Behaviour* addRandomAntibody() {
 }
 
 Behaviour* addAntibody(Vec* pos, Vec* angle) {
-    Antibody* a = create<Antibody>(Fn{0x33443}, 0x716d9, EnemyObject);
+    Antibody* a = create<Antibody>(address::stepAntibody, 0x716d9, EnemyObject);
     Object* o = a->object;
     showSprite(o, &at<SpriteDef>(0x7b0c0));
     o->pos = *pos;
@@ -484,7 +484,7 @@ void stepAntibody(Behaviour* b) {
     }
     i32 missing = AntibodySpeed - motion->ownSpeed.z;
     motion->accel.z = motion->ownSpeed.z < AntibodySpeed ? std::min((missing * 16) >> 1, 0x4b00) : 0;
-    if (isPast(a->time) && call<bool>(Fn{0x27e29}, o, ship, 0x6eda)) {  // it looks at the ship
+    if (isPast(a->time) && facesTarget(o, ship, 0x6eda)) {  // it looks at the ship
         fire(a, &at<Gun>(0x75fa4));
         fire(a, &at<Gun>(0x75fd4));
         a->time = now + AntibodyPause;
@@ -497,8 +497,8 @@ void stepAntibody(Behaviour* b) {
         home(o, &a->homing, {o->world.x, o->world.y, o->world.z + 0x1e00}, &at<Steering>(0x75f7c));
 
     if (ahead(o) < 0x380 || isDestroyed(c)) {
-        if (isDestroyed(c)) explode(a);
-        die(a);
+        if (isDestroyed(c)) burst(a);
+        startDying(a);
     }
 }
 

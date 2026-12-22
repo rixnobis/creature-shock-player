@@ -15,7 +15,7 @@ Behaviour* addToMission(Behaviour* b) {
     return b;
 }
 
-void resetSize(Object* o) { call(Fn{0x2a996}, o); }
+void resetSize(Object* o) { setNaturalSize(o); }
 
 // A new enemy with its sprite.
 template <class T>
@@ -33,7 +33,7 @@ void wearModel(Object* o, ModelDef* def) {
     o->flags = ModelFlags;
     o->draw = DrawModel;
     o->anim.model = def;
-    call(Fn{0x2a2ab}, &o->anim);
+    startModelAnimation(&o->anim);
     resetSize(o);
 }
 
@@ -41,13 +41,13 @@ void wearModel(Object* o, ModelDef* def) {
 i16* cornersOf(const Object* o) { return o->anim.model->meshes->detail[0].vertices; }
 
 Box* newBox(const Box& box) {
-    Box* b = callStack<Box*>(Fn{0x1a0f4}, u32(sizeof(Box)));
+    Box* b = reinterpret_cast<Box*>(takeScratch(u32(sizeof(Box))));
     *b = box;
     return b;
 }
 
-bool hasEnded(const Motion* m) { return m->flagBytes[1] & AnimationEnded; }
-void clearEnded(Motion* m) { m->flagBytes[1] &= ~AnimationEnded; }
+bool hasEnded(const Motion* m) { return m->flags & AnimationEnded; }
+void clearEnded(Motion* m) { m->flags &= ~AnimationEnded; }
 
 // A shot that does not destroy the enemy makes it flash.
 void flashIfHit(Object* o, Collider* c) {
@@ -69,17 +69,18 @@ bool burstIfDestroyed(Behaviour* b, const Collider* c) {
 
 FLY_VAR(Vec, strandAngle, 0x754f0);
 
-Behaviour* makeStrand(Net* net, Behaviour* from, Behaviour* to) {
+Behaviour* makeStrand(Behaviour* owner, Behaviour* from, Behaviour* to) {
     constexpr u32 Name = 0x716ee;
-    Strand* s = newFoe<Strand>(Fn{0x3462e}, Name);
+    Strand* s = newFoe<Strand>(address::stepStrand, Name);
     Ptr<Object> o = takeObject();
     setName(o->name, Name);
     connect(s, o);
-    wearModel(o, call<ModelDef*>(Fn{0x2b5f9}, &at<ModelDef>(0x84618)));  // a copy, for its corners move
+    wearModel(o, copyModel(&at<ModelDef>(0x84618)));  // a copy, for its corners move
     o->pos = {0, 0, 0x40};
     o->angle = strandAngle;
     giveMotion(o, 0x112);
     giveCollider(o, 0x1211, 0x199, 0x51, newBox({-0x20, 0x20, -0x20, 0x20, 0, 0}));
+    auto* net = static_cast<foes1a::Fishnet*>(owner);
     s->net = net;
     s->from = from;
     s->to = to;
@@ -91,7 +92,7 @@ Behaviour* makeStrand(Net* net, Behaviour* from, Behaviour* to) {
 static void setReach(Strand* s, Collider* c, i32 reach) {
     s->reach = reach;
     c->radius = reach;
-    static_cast<Box*>(c->shape.get())->back = reach;
+    static_cast<Box*>(c->shape.get())->front = reach;
     i16* corners = cornersOf(s->object);
     corners[8] = corners[5] = i16(reach);
 }
@@ -103,7 +104,7 @@ void stepStrand(Strand* s) {
     Ptr<Object> o = s->object;
     Ptr<Motion> m = o->motion;
     Ptr<Collider> c = o->colliders;
-    Ptr<Net> net = s->net;
+    foes1a::Fishnet* net = s->net;
     u8& orders = reinterpret_cast<u8*>(&s->flags)[1];
     u8& fromOrders = reinterpret_cast<u8*>(&s->from->flags)[1];
 
@@ -114,8 +115,8 @@ void stepStrand(Strand* s) {
     }
     if (cut) {
         net->strands--;
-        if (s->state == Tied) net->connected--;
-        call(Fn{0x2b82c}, o->anim.model);
+        if (s->state == Tied) net->tied--;
+        dropModelCopy(o->anim.model);
         finish(s);
         return;
     }
@@ -123,7 +124,7 @@ void stepStrand(Strand* s) {
     // Turn towards the other knot
     Local<Vec> way;
     *way = s->to->object->world - s->from->object->world;
-    call(Fn{0x295a8}, way.get(), way.get(), matrixOf(o->parent));
+    turnBack(way.get(), way.get(), matrixOf(o->parent));
     m->turn.y = angleOf(way->x, way->z) - o->angle.y;
     m->turn.x = -angleOf(way->y, rootOf(way->z * way->z + way->x * way->x)) - o->angle.x;
     s->distance = lengthOf(*way);
@@ -143,7 +144,7 @@ void stepStrand(Strand* s) {
             setReach(s, c, s->reach + min(((s->distance - s->reach) << 7) / 0x80, 0xc0));
             if (s->reach >= s->distance) {
                 fromOrders |= StrandArrived;
-                net->connected++;
+                net->tied++;
                 s->unknown18 = 1;
                 s->state = Tied;
             }
@@ -155,7 +156,7 @@ void stepStrand(Strand* s) {
             }
             clearHits(c);
             fromOrders |= StrandLost;
-            net->connected--;
+            net->tied--;
             setReach(s, c, 0);
             s->unknown18 = 0;
             s->state = Waiting;
@@ -178,7 +179,7 @@ Behaviour* spawnIris() {
 }
 
 Behaviour* makeIris(const Vec* pos, i32 pitch, i32 yaw, i32 speed, i32 brakeDistance) {
-    Iris* iris = newSpriteFoe<Iris>(Fn{0x34c4f}, 0x716f5, 0x84b90);
+    Iris* iris = newSpriteFoe<Iris>(address::stepIris, 0x716f5, 0x84b90);
     iris->brakeDistance = brakeDistance;
     Ptr<Object> o = iris->object;
     o->pos = {pos->x, pos->y, camera.z + pos->z};
@@ -245,7 +246,7 @@ Behaviour* spawnStarfish() {
 }
 
 Behaviour* makeStarfish(const Vec* pos, i32 speed, i32 delay, i32 rest) {
-    Starfish* fish = newSpriteFoe<Starfish>(Fn{0x35056}, 0x716fa, 0x87bd0);
+    Starfish* fish = newSpriteFoe<Starfish>(address::stepStarfish, 0x716fa, 0x87bd0);
     Ptr<Object> o = fish->object;
     o->pos = {pos->x, pos->y, camera.z + pos->z};
     o->angle = {0, 0x8000, 0};
@@ -322,7 +323,7 @@ Behaviour* spawnJellyfish() {
 }
 
 Behaviour* makeJellyfish(const Vec* pos, i32 roll, i32 rows, i32 gap) {
-    Jellyfish* jelly = newSpriteFoe<Jellyfish>(Fn{0x35578}, 0x71702, 0x84dd0);
+    Jellyfish* jelly = newSpriteFoe<Jellyfish>(address::stepJellyfish, 0x71702, 0x84dd0);
     Ptr<Object> o = jelly->object;
     o->angle = {0, 0, roll + 0x8000};
     i32 rowGap = (gap * 0x5a82) >> 15;  // the mines lie on a square grid that stands on a corner
@@ -404,7 +405,7 @@ void stepJellyfish(Jellyfish* jelly) {
 
 Behaviour* makeJellyMine(Behaviour* jelly, Behaviour* neighbour, Behaviour* neighbour2, i32 interval, i32 column,
                          i32 gap, i32 strength) {
-    JellyMine* mine = newSpriteFoe<JellyMine>(Fn{0x35a89}, 0x71708, 0x84e2c);
+    JellyMine* mine = newSpriteFoe<JellyMine>(address::stepJellyMine, 0x71708, 0x84e2c);
     Ptr<Object> o = mine->object;
     o->pos = jelly->object->world;
     o->angle = jelly->object->worldAngle;
@@ -452,7 +453,7 @@ void listWebPictures() {
 
 Behaviour* makeJellyWeb(Behaviour* mine, Behaviour* other, i32 side, i32 gap) {
     constexpr u32 Name = 0x7170e;
-    JellyWeb* web = newFoe<JellyWeb>(Fn{0x35ed1}, Name);
+    JellyWeb* web = newFoe<JellyWeb>(address::stepJellyWeb, Name);
     Ptr<Object> o = takeObject();
     setName(o->name, Name);
     connect(web, o);
@@ -498,7 +499,7 @@ static Ptr<Collider> giveGunCollider(Object* o, i32 x) {
 }
 
 Behaviour* makeBoss(const Vec* pos, i32 distance) {
-    Boss* boss = newSpriteFoe<Boss>(Fn{0x3627a}, 0x71713, 0x7b7f0);
+    Boss* boss = newSpriteFoe<Boss>(address::stepBoss, 0x71713, 0x7b7f0);
     Ptr<Object> o = boss->object;
     o->pos = {pos->x, pos->y, camera.z + pos->z};
     o->angle = {0, 0x8000, 0};
@@ -511,7 +512,7 @@ Behaviour* makeBoss(const Vec* pos, i32 distance) {
     boss->distance = distance;
     for (u32 i = 0; i < 5; i++) makeBossGate(boss, &at<BossGateDef>(BossGates) + i);
     boss->time = now;
-    link(&backScene, &o->node);
+    link(&farObjects, &o->node);
     addBehaviour(boss);
     theBoss = boss;
     scenery->view->halfWidth = 0x1e00;
@@ -534,9 +535,9 @@ void stepBoss(Boss* boss) {
         // Both explosions show on the side opposite to their collider's
         Local<Vec> at;
         *at = o->world + Vec{0xa00, 0xa00, 0};
-        if (isHit(boss->gunColliders[0])) call(Fn{0x3dc37}, at.get(), 0x400);
+        if (isHit(boss->gunColliders[0])) driftingExplosionAt(at.get(), 0x400);
         at->x -= 0x1400;
-        if (isHit(boss->gunColliders[1])) call(Fn{0x3dc37}, at.get(), 0x400);
+        if (isHit(boss->gunColliders[1])) driftingExplosionAt(at.get(), 0x400);
     }
     if (isDestroyed(c)) {
         for (auto& gun : boss->gunColliders) {
@@ -551,7 +552,7 @@ void stepBoss(Boss* boss) {
             addBehaviour(gate);
             gate = next;
         }
-        call(Fn{0x3e3f4}, boss, mem + BossEnd);
+        blowUp(boss, &at<Blast>(BossEnd));
         stepParts(boss);
         return;
     }
@@ -564,11 +565,11 @@ void stepBoss(Boss* boss) {
             boss->state = Fighting;
             for (Ptr<Node> n = Ptr<Node>::at(boss->children.a); n; n = n->next)
                 reinterpret_cast<Behaviour*>(n.get())->flags |= 0x100;
-            Ptr<Throttle> t = throttleOfPlayer();
+            Throttle* t = throttleOfPlayer();
             t->flags = 0x61;
             t->target = 0;
-            t->slowdown = 0x1000;
-            t->recovery = 0;
+            t->rate = 0x1000;
+            t->returnRate = 0;
             t->hold = 0;
         }
         if (isPast(boss->time)) fireBothGuns(boss);
@@ -579,8 +580,8 @@ void stepBoss(Boss* boss) {
         constexpr i32 Swing = 0x2800;
         if (magnitude(off.x) < Swing) {
             // Swings from side to side: fastest in the middle
-            i32 sideways = call<i32>(Fn{0x27fbf}, (off.x << 15) / Swing);
-            i32 wanted = (call<i32>(Fn{0x27eb7}, sideways) * Swing) >> 15;
+            i32 sideways = arcSine((off.x << 15) / Swing);
+            i32 wanted = (cosine(sideways) * Swing) >> 15;
             i32 missing = m->speed.x > 0 ? wanted - m->speed.x : -wanted - m->speed.x;
             m->accel.x += (missing - 0xc80 + randomBelow(0x1900)) << 2;
         }
@@ -593,7 +594,7 @@ void stepBoss(Boss* boss) {
 
 Behaviour* makeBossGate(Boss* boss, BossGateDef* def) {
     constexpr u32 Name = 0x71719;
-    BossGate* gate = newFoe<BossGate>(Fn{0x36899}, Name);
+    BossGate* gate = newFoe<BossGate>(address::stepBossGate, Name);
     Ptr<Object> o = takeObject();
     setName(o->name, Name);
     connect(gate, o);
@@ -629,10 +630,10 @@ static Behaviour* letOut(BossGate* gate, Object* o) {
     switch (gate->def->kind) {
         case BossGateDef::MantaRay: {
             i32 speed = randomBelow(0x1e00) + 0x2800;
-            return callStack<Behaviour*>(Fn{0x32a1e}, &o->world, &o->worldAngle, speed);
+            return addManta(&o->world, &o->worldAngle, speed);
         }
-        case BossGateDef::Antibody: return callStack<Behaviour*>(Fn{0x332c1}, &o->world, &o->worldAngle);
-        case BossGateDef::Kamikaze: return callStack<Behaviour*>(Fn{0x31f73}, &o->world, o->worldAngle.z);
+        case BossGateDef::Antibody: return addAntibody(&o->world, &o->worldAngle);
+        case BossGateDef::Kamikaze: return addKamikaze(&o->world, o->worldAngle.z);
     }
     return nullptr;
 }
@@ -679,7 +680,7 @@ void stepBossGate(BossGate* gate) {
             if (gate->alive == 0) finish(gate);
             break;
     }
-    call(Fn{0x2a8c1}, o, gate->size);
+    setSize(o, gate->size);
     c->radius = gate->size;
     clearHits(c);
 }

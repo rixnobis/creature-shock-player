@@ -1,23 +1,21 @@
 // Sound effects, the camera, moving all objects, behaviours, steering towards a target, and what is in view.
-#include "motion.h"
+#include "world.h"
 
 #include <algorithm>
 
 #include "functions.h"
+#include "pilot.h"
 
 namespace fly {
 
 namespace {
 
 // Functions of the other parts.
-constexpr Fn Sine{0x27ee4}, Cosine{0x27eb7}, ArcSine{0x27fbf}, Angle{0x28038}, SquareRoot{0x23f22};
-constexpr Fn MatrixOf{0x2816d}, MatrixForMoving{0x2835e}, MatrixOfAngles{0x28a08};
-constexpr Fn ToOwnAxes{0x295a8}, ToWorldAxes{0x29669}, ToWorldAxesFine{0x2973f};
-constexpr Fn StepAnimation{0x247cb}, StartSprite{0x2474a}, StartModel{0x2a2ab}, DropColliders{0x3b827};
-constexpr Fn FindTrack{0x40b22}, KeepShipInside{0x31436}, ToCameraSpace{0x2a436}, ReleaseModelCopy{0x2b82c};
+constexpr Fn MatrixOf = address::worldMatrix, MatrixForMoving = address::ownMatrix;
+constexpr Fn StartSprite = address::startAnimation, StartModel = address::startModelAnimation;
 // Kept in objects and behaviours.
-constexpr Fn DrawModel{0x2d39e}, DrawSprite{0x2c4e9};
-constexpr Fn Die{0x26936}, WaitForEnd{0x26a20}, DriftOutOfView{0x26b39}, OnShowStep{0x27d93};
+constexpr Fn DrawModel = address::drawAsModel, DrawSprite = address::drawAsSprite;
+constexpr Fn Die = address::die, WaitForEnd = address::waitForEnd, DriftOutOfView = address::driftOutOfView, OnShowStep = address::onShow;
 
 i32 absolute(i32 v) { return v < 0 ? -v : v; }
 
@@ -132,12 +130,12 @@ void flyCameraByControls(Camera* c) {
     if (controlBits & 4) c->angle.y -= step;
     if (controlBits & 0x10) c->angle.x += step;
     if (controlBits & 0x20) c->angle.x -= step;
-    if (controlBits & 0x3f) call(MatrixOfAngles, c->angle.x, c->angle.y, c->angle.z, &cameraMatrix);
+    if (controlBits & 0x3f) matrixFromAngles(c->angle.x, c->angle.y, c->angle.z, &cameraMatrix);
     if (!(controlBits & 0x180)) return;
     Vec move{};
     if (controlBits & 0x80) move.z = frameTime * 0x3e80;
     if (controlBits & 0x100) move.z = frameTime * -0x3e80;
-    call(ToWorldAxes, &move, &cameraStep, &cameraMatrix);
+    turn(&move, &cameraStep, &cameraMatrix);
     add(c->object->world, cameraStep);
 }
 
@@ -188,8 +186,8 @@ void followInCanyon(Camera* c) {
     cameraPitch = c->angle.x;
     cameraYaw = c->angle.y;
     cameraRoll = c->angle.z;
-    call(MatrixOfAngles, c->angle.x, c->angle.y, c->angle.z, &cameraMatrix);
-    call(FindTrack, &c->track, &self->world);
+    matrixFromAngles(c->angle.x, c->angle.y, c->angle.z, &cameraMatrix);
+    followPiece(&c->track, &self->world);
 }
 
 // ---- Moving ----
@@ -200,16 +198,16 @@ void moveEverything() {
     Ptr<Motion> shipMotion = nullptr;
     if (ship) {
         moveObject(ship, ship->motion);
-        const Pilot* pilot = static_cast<Pilot*>(ship->behaviour.get());
-        call(KeepShipInside, ship.get(), pilot->controls.a + 0x3c);
+        Player* pilot = static_cast<Player*>(ship->behaviour.get());
+        keepInside(ship, &pilot->controls->unused);
         shipSpeed = (ship->motion->step.z << 15) / frameTime;
         shipMotion = ship->motion;
         ship->motion = nullptr;
     }
     if (theCamera->step) call(theCamera->step, theCamera.get());
     moveObjects(as<Object>(objects));
-    moveObjects(as<Object>(objects2));
-    moveObjects(as<Object>(objects3));
+    moveObjects(as<Object>(farObjects));
+    moveObjects(as<Object>(cameraSpaceObjects));
     if (ship) ship->motion = shipMotion;
 }
 
@@ -230,14 +228,14 @@ void accelerate(Object* o, Motion* m, u32 flags) {
         Matrix* matrix = call<Matrix*>(onTime ? MatrixForMoving : MatrixOf, o);
         if (flags & Falls) {
             Vec down;
-            call(ToOwnAxes, &gravity, &down, matrix);
+            turnBack(&gravity, &down, matrix);
             add(m->ownSpeed, inFrame(down, 14));
         }
         if (flags & Accelerates) add(m->ownSpeed, push);
-        call(ToWorldAxesFine, &m->ownSpeed, &m->speed, matrix, 3);
+        turnShifted(&m->ownSpeed, &m->speed, matrix, 3);
         if (onTime) {
             matrixChanged(o);
-            call(MatrixOf, o);
+            worldMatrix(o);
         }
     } else {
         // Only z of the gravity counts here.
@@ -280,7 +278,7 @@ void moveObject(Object* o, Motion* m) {
     add(o->pos, m->step);
     placeInWorld(o);
 
-    if ((flags & (Animates | AnimatesOnce)) && call<i32>(StepAnimation, o) == 1) m->flags |= AnimationEnded;
+    if ((flags & (Animates | AnimatesOnce)) && stepObjectAnimation(o) == 1) m->flags |= AnimationEnded;
     m->flags &= ~(MovesOnce | AnimatesOnce);
 }
 
@@ -292,13 +290,13 @@ void placeInWorld(Object* o) {
         return;
     }
     Vec offset;
-    call(ToWorldAxes, &o->pos, &offset, call<Matrix*>(MatrixOf, parent));
+    turn(&o->pos, &offset, worldMatrix(parent));
     o->world = parent->world;
     add(o->world, offset);
-    const Matrix* m = call<Matrix*>(MatrixOf, o);
-    o->worldAngle.x = -call<i32>(ArcSine, m->m[1][2]);
-    o->worldAngle.y = call<i32>(Angle, m->m[0][2], m->m[2][2]);
-    o->worldAngle.z = call<i32>(Angle, m->m[1][0], m->m[1][1]);
+    const Matrix* m = worldMatrix(o);
+    o->worldAngle.x = -arcSine(m->m[1][2]);
+    o->worldAngle.y = arcTangent(m->m[0][2], m->m[2][2]);
+    o->worldAngle.z = arcTangent(m->m[1][0], m->m[1][1]);
 }
 
 // ---- Behaviours ----
@@ -357,7 +355,7 @@ Behaviour* startDying(Behaviour* b) {
     if (Object* o = b->object) {
         o->flags |= Gone | Invisible;
         dropMotion(o);
-        call(DropColliders, &o->colliders);
+        dropCollider(&o->colliders);
     }
     b->step = Die;
     return b;
@@ -382,7 +380,7 @@ Behaviour* removeAfter(Object* o, i32 time) {
 void waitForEnd(Behaviour* b) {
     Object* o = b->object;
     bool ended = now - b->time >= 0;
-    if (!ended && o) ended = call<i32>(StepAnimation, o) == 1 && (o->flags & EndsWithAnimation);
+    if (!ended && o) ended = stepObjectAnimation(o) == 1 && (o->flags & EndsWithAnimation);
     if (ended) startDying(b);
 }
 
@@ -424,9 +422,9 @@ struct Aim {
 Aim aimAt(const Object* o, const Target* t) {
     const Vec d = minus(t->at, o->world);
     Aim a;
-    a.yaw = call<i32>(Angle, d.x, d.z);
-    a.pitch = call<i32>(Angle, -d.y, call<i32>(SquareRoot, d.x * d.x + d.z * d.z));
-    a.distance = call<i32>(SquareRoot, sum3squares(d));
+    a.yaw = arcTangent(d.x, d.z);
+    a.pitch = arcTangent(-d.y, squareRoot(d.x * d.x + d.z * d.z));
+    a.distance = squareRoot(sum3squares(d));
     return a;
 }
 
@@ -496,19 +494,19 @@ u8 steerTo(Object* o, Target* t, Steering* s) {
 u8 rollTo(Object* o, Target* t, Steering* s) {
     Motion* m = o->motion;
     Vec d = minus(t->at, o->world);
-    steeringMatrix = call<Matrix*>(MatrixOf, o);
-    call(ToOwnAxes, &d, &d, steeringMatrix.get());
-    i32 roll = call<i32>(Angle, d.x, -d.y);
-    const i32 pitch = call<i32>(Angle, -d.y, call<i32>(SquareRoot, d.x * d.x + d.z * d.z));
-    const i32 distance = call<i32>(SquareRoot, sum3squares(d));
+    objectMatrix = worldMatrix(o);
+    turnBack(&d, &d, objectMatrix.get());
+    i32 roll = arcTangent(d.x, -d.y);
+    const i32 pitch = arcTangent(-d.y, squareRoot(d.x * d.x + d.z * d.z));
+    const i32 distance = squareRoot(sum3squares(d));
     if (roll < -0x4000)
         roll += 0x8000;
     else if (roll > 0x4000)
         roll -= 0x8000;
 
     const i32 pull = limit(shifted(pitch, s->pitchShift), s->rollSpeed);
-    m->turn.x = call<i32>(Sine, o->worldAngle.z) * pull >> 15;
-    m->turn.y = call<i32>(Cosine, o->worldAngle.z) * pull >> 15;
+    m->turn.x = sine(o->worldAngle.z) * pull >> 15;
+    m->turn.y = cosine(o->worldAngle.z) * pull >> 15;
     m->turn.z = limit(shifted(roll, s->rollShift), s->rollSpeed);
     return watchDistance(t, distance);
 }
@@ -562,7 +560,7 @@ Behaviour* show(Object* o) {
     o->flags |= OnShow;
     o->pos = camera;
     o->pos.z += o->size + 0x1900;
-    call(DropColliders, &o->colliders);
+    dropCollider(&o->colliders);
     giveMotion(o, ShowMotion);
     link(&behaviours, &b->node);
     return b;
@@ -574,7 +572,7 @@ Behaviour* startShowing(Behaviour* b) {
         o->flags |= OnShow;
         o->pos = camera;
         add(o->pos, showOffset);
-        call(DropColliders, &o->colliders);
+        dropCollider(&o->colliders);
         giveMotion(o, ShowMotion);
     }
     b->step = OnShowStep;
@@ -618,8 +616,8 @@ void forgetSightings() {
 }
 
 void forgetObjects() {
-    objects3 = nullptr;
-    objects2 = nullptr;
+    cameraSpaceObjects = nullptr;
+    farObjects = nullptr;
     objects = nullptr;
     resetPool(&objectPool);
 }
@@ -656,7 +654,7 @@ void sightObjects(Object* first) {
             if (cameraLevel)
                 at = minus(o->world, camera);
             else
-                call(ToCameraSpace, o, &at);
+                toCamera(o, &at);
             seen = isInView(o, &at);
         }
         if (seen) {
@@ -683,10 +681,10 @@ void drawSightings() {
 Object* newObject() { return as<Object>(take(&objectPool, true)); }
 
 bool removeObject(Object* o) {
-    if ((o->flags & KindMask) && (o->anim.model->flags & 4)) call(ReleaseModelCopy, o->anim.model.get());
+    if ((o->flags & KindMask) && (o->anim.model->flags & 4)) dropModelCopy(o->anim.model.get());
     if (o->liveCount) --*o->liveCount;
     dropMotion(o);
-    call(DropColliders, &o->colliders);
+    dropCollider(&o->colliders);
     if (o->node.prev) unlink(&o->node);
     return giveBack(&objectPool, &o->node);
 }

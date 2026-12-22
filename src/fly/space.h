@@ -4,21 +4,7 @@
 
 namespace fly {
 
-struct ScreenPoint {
-    i32 x, y;
-};
-FLY_VAR(ScreenPoint, turnedCorner, 0x10b6d8);  // the first of four, clockwise from the top left
-
-// A corner of a model in camera space.
-struct ModelPoint {
-    Vec at;
-    i32 used;  // 0: no visible quad needs it, negative: end of the array
-};
-struct ScreenVertex {
-    enum State { Unused = 1, Behind = 2, Visible = 4 };
-    i32 x, y;
-    i32 state;
-};
+FLY_VAR(Point, turnedCorner, 0x10b6d8);  // the first of four, clockwise from the top left
 
 struct Star {
     Node node;
@@ -41,7 +27,6 @@ FLY_VAR(Ptr<u16>, sineTable, 0xbfd50);  // a quarter turn
 
 FLY_VAR(Matrix, identity, 0x754c0);
 FLY_VAR(Matrix, modelToCamera, 0xe1e94);
-FLY_VAR(Ptr<Matrix>, objectMatrix, 0xd2b44);
 
 // The textures of all models of a mission are one picture 256 wide, cut into sheets of 256 lines.
 constexpr i32 SheetLines = 256;
@@ -52,7 +37,6 @@ FLY_VAR(Ptr<SpriteDef>, textureFile, 0xd2b40);
 FLY_VAR(Cel, textureCel, 0x755a0);            // the only cel of both files
 FLY_VAR(Ptr<Image>, textureImage, 0x7565c);
 FLY_VAR(Image, textureSheets, 0xc6310);       // the first of four
-FLY_VAR(ModelDef, sparkModel, 0xb20f8);
 
 struct CanyonTextures {
     i32 unknown0[8];

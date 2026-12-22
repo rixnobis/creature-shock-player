@@ -20,7 +20,7 @@ struct ShipGlobals {
 };
 FLY_VAR(ShipGlobals, shipGlobals, 0x76bc4);  // the entries from 6 on
 
-constexpr Fn StepScript{0x40052}, StepPattern{0x412d6}, StepPatternRow{0x41484};
+constexpr Fn StepScript = address::stepScript, StepPattern = address::stepPattern, StepPatternRow = address::stepPatternRow;
 constexpr u32 PatternName = 0x717e0, RowName = 0x717e8, ScriptName = 0x717c8;
 
 // A word of an expression: the number of constants after it in byte 0, bit 8 set in the last word, an operator in
@@ -197,13 +197,13 @@ bool waiting(Script* script, Ptr<u32>* at, bool fromNow) {
 
 void loadAssets(i32, const Asset* list) {
     for (const Asset* a = list + 1; a->kind; a++) {
-        call(Fn{0x3e8e0}, a);
-        call(Fn{0x3e9b4}, a);  // marks it as loaded
+        loadAsset(a);
+        markLoaded(a);  // marks it as loaded
     }
 }
 
 void freeAssets(i32, const Asset* list) {
-    for (const Asset* a = list + 1; a->kind; a++) call(Fn{0x3e953}, a);
+    for (const Asset* a = list + 1; a->kind; a++) unloadAsset(a);
 }
 
 // Everything is loaded at once, so there is never anything to wait for.
@@ -224,11 +224,11 @@ void setScriptGlobals() {
 }
 
 Script* startScript(Behaviour* parent, u32* commands) {
-    Script* script = call<Script*>(Fn{0x2677f}, StepScript, u32(sizeof(Script)), 0);
+    Script* script = static_cast<Script*>(newBehaviour(StepScript, u32(sizeof(Script)), 0));
     memcpy(script->name, mem + ScriptName, 7);
     script->at = commands;
     script->time = now;
-    link(listOf(parent ? parent->children : updateList), &script->node);
+    link(parent ? listOf(parent->children) : &behaviours, &script->node);
     return script;
 }
 
@@ -311,7 +311,7 @@ bool runCommand(Script* script) {
     u32 word = *at;
     at.a += 4;
     switch (Command(word >> 24)) {
-        case Command::End: call(Fn{0x268a1}, script); return true;
+        case Command::End: startDying(script); return true;
         case Command::Skip: skipExpression(script, &at); break;
         case Command::Jump: at.a = evaluate(script, &at); break;
         case Command::JumpBy: {  // counted in words from this command
@@ -393,13 +393,13 @@ bool runCommand(Script* script) {
 
 void stepScript(Script* script) {
     while (!runCommand(script)) {}
-    call(Fn{0x2681c}, script->children);
+    runBehaviours(script->children);
 }
 
 // ---- Patterns ----
 
 PatternPlayer* makePattern(Pattern* pattern) {
-    PatternPlayer* player = call<PatternPlayer*>(Fn{0x2677f}, StepPattern, u32(sizeof(PatternPlayer)), 0);
+    PatternPlayer* player = static_cast<PatternPlayer*>(newBehaviour(StepPattern, u32(sizeof(PatternPlayer)), 0));
     if (!player) return nullptr;
     memcpy(player->name, mem + PatternName, 8);
     player->pattern = pattern;
@@ -415,7 +415,7 @@ void stepPattern(PatternPlayer* player) {
         player->end = now + pattern->duration;
         player->state = 1;
     }
-    call(Fn{0x2681c}, player->children);
+    runBehaviours(player->children);
 
     u32& alive = player->unknown18;
     if (now - player->end < 0) {
@@ -427,12 +427,12 @@ void stepPattern(PatternPlayer* player) {
         player->next = now + player->pattern->interval;
     } else if (alive == 0) {
         if (pattern->assets) freeAssets(assetOwner, pattern->assets);
-        call(Fn{0x268a1}, player);
+        startDying(player);
     }
 }
 
 PatternRow* makePatternRow(Pattern* first) {
-    PatternRow* row = call<PatternRow*>(Fn{0x2677f}, StepPatternRow, u32(sizeof(PatternRow)), 0);
+    PatternRow* row = static_cast<PatternRow*>(newBehaviour(StepPatternRow, u32(sizeof(PatternRow)), 0));
     if (!row) return nullptr;
     memcpy(row->name, mem + RowName, 6);
     row->pattern = first;
@@ -443,7 +443,7 @@ PatternRow* makePatternRow(Pattern* first) {
 
 // Starts the next pattern when the one before has ended, and the first again after the last.
 void stepPatternRow(PatternRow* row) {
-    call(Fn{0x2681c}, row->children);
+    runBehaviours(row->children);
     if (row->children) return;
 
     bool again = !row->pattern->make;

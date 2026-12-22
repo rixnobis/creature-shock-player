@@ -7,7 +7,6 @@ using namespace foetools;
 
 namespace {
 
-FLY_VAR(Pool, waypointPool, 0x7ade0);
 FLY_VAR(ConvoyDef, trainDef, 0xe1f4c);
 FLY_VAR(ConvoyDef, cargoDef, 0xe1f8c);
 
@@ -15,12 +14,12 @@ FLY_VAR(ConvoyDef, cargoDef, 0xe1f8c);
 enum TrackKind { Fork = 1, Join = 3 };
 u32 kindOf(const Track* t) { return t->flags & 3; }
 
-void setCourse(Course* c, const Waypoint* way) { call(Fn{0x26b86}, c, &at<Waypoint>(addressOf(way)).pos); }
+void setCourse(Course* c, const Waypoint* way) { setTarget(&c->goal, &at<Waypoint>(addressOf(way)).pos); }
 
 Waypoint* appendWaypoint(Ptr<Waypoint>* way, Waypoint* last, const Vec& pos) {
     Local<Vec> p;
     *p = pos;
-    Waypoint* w = call<Waypoint*>(Fn{0x40826}, 1, p.get());
+    Waypoint* w = newWaypoint(1, p.get());
     link(*way ? &last->node.next : reinterpret_cast<Ptr<Node>*>(way), &w->node);
     return w;
 }
@@ -49,7 +48,7 @@ Behaviour* makeTrain(Track* track) {
     return makeConvoy(&pos, &start.angle, &d, track);
 }
 
-Behaviour* makeCargoShips(Track* track, const Placement* place) {
+Behaviour* makeCargoShips(Track* track, const Spawn* place) {
     Vec pos = track->pos + Vec{place->x, place->y, place->z};
     ConvoyDef& d = cargoDef;
     d.kind = 1;
@@ -68,7 +67,7 @@ ConvoyCar* makeConvoyCar(const Vec* pos, const ShortAngle* angle, ConvoyDef* def
     const ConvoyDef::Car& type = ahead ? def->other : def->first;
     Ptr<Object> o = makeFixture(def->isSprite, pos, angle, type.def);
     if (!o) return nullptr;
-    ConvoyCar* car = call<ConvoyCar*>(Fn{0x2677f}, Fn{0x389ba}, u32(sizeof(ConvoyCar)), 0);
+    ConvoyCar* car = static_cast<ConvoyCar*>(newBehaviour(address::stepConvoyCar, u32(sizeof(ConvoyCar)), 0));
     if (!car) {
         giveObjectBack(o);
         return nullptr;
@@ -84,7 +83,7 @@ ConvoyCar* makeConvoyCar(const Vec* pos, const ShortAngle* angle, ConvoyDef* def
         if (def->flags & 4) {
             // Means the track of the car ahead but reads another field. makeConvoy sets the right one.
             car->track = at<Ptr<Track>>(addressOf(ahead) + 0x68);
-            Ptr<Collider> c = call<Collider*>(Fn{0x3b6b7}, static_cast<Object*>(nullptr), 1, 0, 3, &car->track);
+            Ptr<Collider> c = addCollider(static_cast<Object*>(nullptr), 1, 0, 3, &car->track);
             c->object = o;
             car->wallCollider = c;
         }
@@ -107,7 +106,7 @@ void uncouple(ConvoyCar* car) {
     if (car->link.ahead) car->link.ahead->behind = nullptr;
     if (car->link.behind) car->link.behind->ahead = nullptr;
     car->link.behind = car->link.ahead = nullptr;
-    while (car->way) call(Fn{0x40874}, car->way);
+    while (car->way) dropWaypoint(car->way);
 }
 
 ConvoyCar* makeConvoy(const Vec* pos, const ShortAngle* angle, ConvoyDef* def, Track* track) {
@@ -224,7 +223,7 @@ void stepConvoyCar(ConvoyCar* car) {
             }
             setCarSpeed(car, m);
             car->speed = m->ownSpeed.z;
-            call(Fn{0x40b22}, &car->track, &o->world);
+            followPiece(&car->track, &o->world);
             if (!car->way) {
                 car->state = Sinking;
                 m->accel.y = 0x300;
@@ -266,7 +265,7 @@ static void startDrone(Drone* drone, Object* o, Behaviour* follower) {
     o->colliders->damage = 0x2000;
     drone->course.object = o;
     drone->course.tuning = Ptr<i32>::at(0x76536);
-    drone->course.steer = Fn{0x3a6ee};
+    drone->course.steer = address::steerDrone;
 }
 
 static void startRoute(Drone* drone, Track* track, RouteStep* route, u32 step, u32 length) {
@@ -288,7 +287,7 @@ Behaviour* makeDrone(Track* track, Behaviour* follower) {
     Ptr<Object> o = makeFixture(2, &pos, &straight, mem + 0x85978);
     addToScene(o);
     o->flags |= 0x5000;
-    Drone* drone = newFoe<Drone>(Fn{0x3a078}, 0x7176f);
+    Drone* drone = newFoe<Drone>(address::stepDrone, 0x7176f);
     startDrone(drone, o, follower);
     Ptr<Motion> m = giveMotion(o, 0x1ea);
     m->ownSpeed.z = 0x2800;
@@ -297,12 +296,12 @@ Behaviour* makeDrone(Track* track, Behaviour* follower) {
 }
 
 // Flies into the wrong branch of the next fork.
-Behaviour* makeDecoyDrone(Track* track, const Placement* place) {
+Behaviour* makeDecoyDrone(Track* track, const Spawn* place) {
     // The place is not used: it starts at the origin of the piece of canyon
     Ptr<Object> o = makeFixture(2, &track->pos, &place->angle, mem + 0x85af4);
     addToScene(o);
     o->flags |= 0x5000;
-    Drone* drone = newFoe<Drone>(Fn{0x3a078}, 0x71775);
+    Drone* drone = newFoe<Drone>(address::stepDrone, 0x71775);
     startDrone(drone, o, player);
     giveMotion(o, 0x1ea)->ownSpeed.z = 0;
     drone->ownsRoute = 1;
@@ -332,7 +331,7 @@ void stepDrone(Drone* drone) {
     Ptr<Motion> m = o->motion;
     Ptr<Behaviour> follower = drone->follower;
     auto burstDrone = [&] {
-        call(Fn{0x3dde5}, &o->world, radiusOf(o) * 2);
+        explosionAt(&o->world, radiusOf(o) * 2);
         finish(drone);
     };
 
@@ -368,8 +367,8 @@ void stepDrone(Drone* drone) {
 
 // Moves on along a list of waypoints. The result is the one to fly to from now on.
 Waypoint* followWaypoints(Waypoint* way, Course* course) {
-    call(course->steer ? course->steer : Fn{0x26bd7}, course->object, course, course->tuning);
-    if (!(course->flags & 2) || !way) return way;
+    call(course->steer ? course->steer : address::steerTo, course->object, course, course->tuning);
+    if (!(course->goal.flags & 2) || !way) return way;
     Waypoint* next = reinterpret_cast<Waypoint*>(way->node.next.get());
     unlink(&way->node);
     giveBack(&waypointPool, &way->node);
@@ -424,7 +423,7 @@ Waypoint* layCargoWaypoints(const Ptr<Track>* track, const Vec* from, Ptr<Waypoi
 
 // Turns the drone towards its waypoint, half of the way each frame.
 u8 steerDrone(Object* o, Course* course, i32*) {
-    Vec way = course->target - o->world;
+    Vec way = course->goal.at - o->world;
     i32 flat = way.x * way.x + way.z * way.z;
     i32 yaw = angleOf(way.x, way.z);
     i32 pitch = angleOf(-way.y, rootOf(flat));
@@ -436,13 +435,13 @@ u8 steerDrone(Object* o, Course* course, i32*) {
     o->angle = {i16(o->angle.x), i16(o->angle.y), limit(i16(o->angle.z), -0x2000, 0x2000)};
 
     if (distance < 0x280 || way.z <= 0)
-        course->flags |= 2;
-    else if (distance < course->distance)
-        course->flags |= 1;
-    else if (course->flags & 1)  // it was nearer already
-        course->flags |= 2;
-    course->distance = distance;
-    return course->flags & 2;
+        course->goal.flags |= 2;
+    else if (distance < course->goal.distance)
+        course->goal.flags |= 1;
+    else if (course->goal.flags & 1)  // it was nearer already
+        course->goal.flags |= 2;
+    course->goal.distance = distance;
+    return course->goal.flags & 2;
 }
 
 }  // namespace fly

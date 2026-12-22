@@ -9,11 +9,6 @@ namespace fly {
 
 namespace {
 
-const Fn makeFace{0x40180}, setCorners{0x40096};
-const Fn matrixOf{0x2816d}, setViewMatrix{0x28723}, rotate{0x295a8}, direction{0x28dc4}, project{0x29acd};
-const Fn angleOf{0x28038};
-const Fn loadSprite{0x243c3}, spinSprite{0x24a8c};
-const Fn drawPicture{0x155e7};
 
 // How many of the rising limits v has reached.
 template <size_t N>
@@ -22,23 +17,23 @@ int reached(i32 v, const i32 (&limits)[N]) {
 }
 
 void findViewMatrix(Object* o) {
-    objectMatrix = call<Matrix*>(matrixOf, o);
-    call(setViewMatrix, objectMatrix, &cameraMatrix);
+    objectMatrix = worldMatrix(o);
+    setModelToCamera(objectMatrix, &cameraMatrix);
 }
 
 // The angle a sprite is turned by on screen.
 i32 rollOfView() {
     i32 up = viewMatrix.m[1][0], right = viewMatrix.m[0][0];
-    return viewMatrix.m[2][2] < 0 ? call<i32>(angleOf, up, -right) : -call<i32>(angleOf, up, right);
+    return viewMatrix.m[2][2] < 0 ? arcTangent(up, -right) : -arcTangent(up, right);
 }
 
 Face* pictureOf(SpriteDef* def, Cel* cel) {
-    while (!cel->face) call(loadSprite, def);
+    while (!cel->face) loadSprite(def);
     return cel->face;
 }
 
 Face* copyOfPicture(const Face* picture) {
-    Face* face = call<Face*>(makeFace);
+    Face* face = newFace();
     memcpy(face->uv, picture->uv, sizeof(face->uv));
     face->image = picture->image;
     face->flags = 1;
@@ -63,9 +58,9 @@ void place(Face* face, Cel* cel, Point at, i32 roll, u32 scale, bool mirrored) {
         face->at = {at.x, at.y, i32(scale)};
         if (mirrored) mirror(reinterpret_cast<Point*>(face->uv));
     } else {
-        call(spinSprite, &at, roll, cel, scale);
+        turnSprite(&at, roll, cel, scale);
         if (mirrored) mirror(spareCorners.at);
-        call(setCorners, face, &spareCorners);
+        setCorners(face, &spareCorners.at[0].x);
     }
 }
 
@@ -102,10 +97,10 @@ int celOfView(u32 views, i32 across, i32 along, i32 screenY) {
 void drawAsSprite(Object* o, Vec* pos) {
     SpriteDef* def = o->anim.def;
     Point screen;
-    call(project, pos, &screen);
+    projectPoint(pos, &screen);
     findViewMatrix(o);
     Vec sight;
-    call(direction, pos, &sight);
+    normalize(pos, &sight);
     i32 roll = rollOfView();
 
     const auto& m = viewMatrix.m;
@@ -135,10 +130,10 @@ void drawAsDistantSprite(Object* o, Vec* pos) {
     // Halved while it is turned, to stay within 32 bits.
     auto fromCamera = [&](i32 at, i32 camera) { return (at - camera / owner->slowness) >> 1; };
     Vec view{fromCamera(owner->at.x, camera.x), fromCamera(owner->at.y, camera.y), fromCamera(owner->at.z, camera.z)};
-    call(rotate, &view, &view, &cameraMatrix);
+    turnBack(&view, &view, &cameraMatrix);
     view = {view.x << 1, view.y << 1, view.z << 1};
     Point screen;
-    call(project, &view, &screen);
+    projectPoint(&view, &screen);
 
     findViewMatrix(o);
     i32 roll = rollOfView();
@@ -152,7 +147,7 @@ void drawAsDistantSprite(Object* o, Vec* pos) {
 void drawShip(Object* o, Vec* pos) {
     SpriteDef* def = o->anim.def;
     Point screen;
-    call(project, pos, &screen);
+    projectPoint(pos, &screen);
     constexpr i32 Limits[] = {-0x93e, -0x5b0, -0x222, 0x222, 0x5b0, 0x93e};
     int column = reached((screen.x - 0xa0) * Degree / 8 - o->worldAngle.y, Limits);
     int row = reached(o->worldAngle.x + (screen.y - 0x7a) * Degree / 7, Limits);
@@ -177,7 +172,7 @@ void drawPanorama(Panorama* p) {
             shift(camera.y, p->shiftY, p->cameraRangeY);
     y = y < 0 ? 0 : std::min(y, p->height - 1);
     x = x < 0 ? 0 : std::min(x, p->lastX);
-    call(drawPicture, p->picture, x, y, backbuffer);
+    showPicture(&p->picture, x, y, backbuffer);
 }
 
 // Called with each palette that is loaded; there is nothing to do for it.

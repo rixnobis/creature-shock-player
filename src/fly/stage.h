@@ -12,11 +12,6 @@ bool beginMission(i32 mission);  // false: there is no such mission
 bool missionFrame();             // false: the mission is over, nothing was drawn
 bool endMission();               // true: the ship came through
 
-struct BackgroundPicture {  // out of a .BKL file
-    u16 width, height;
-    Ptr<u8> pixels;
-};
-void loadPicture(BackgroundPicture* picture, const char* name);
 
 // What lies behind the canyon. It shifts as the ship moves and turns.
 struct Backdrop {
@@ -32,7 +27,7 @@ struct Backdrop {
     i32 largestX;     // 0x6c, of the picture's column at the left of the screen
     i32 shownWidth;   // 0x70
     i32 shownHeight;  // 0x74
-    BackgroundPicture picture;
+    Picture picture;
     i32 unknown80;
     i32 offsetX, offsetY;  // 0x84
     i32 middleX;           // 0x8c, largestX and the two above it follow from width and margin
@@ -43,13 +38,6 @@ static_assert(sizeof(Backdrop) == 0x98);
 
 // ---- Lists of what a mission or a wave needs from disk ----
 
-#pragma pack(push, 1)
-struct Asset {
-    u8 kind;  // 0 ends the list, 4 sprite, 5 model, 6 texture set. The first entry of a list says nothing
-    Ptr<void> what;
-};
-#pragma pack(pop)
-static_assert(sizeof(Asset) == 5);
 FLY_VAR(i32, assetOwner, 0x75328);  // handed to the asset functions, which ignore it
 
 // ---- The script language ----
@@ -87,13 +75,6 @@ static_assert(sizeof(PatternRow) == 0x38);
 
 // ---- The canyon ----
 
-struct Spawn {  // something that waits in a piece of the canyon
-    u16 kind;
-    i16 x, y, z;  // from the piece's position
-    i16 angle[3];
-};
-static_assert(sizeof(Spawn) == 14);
-
 struct SpawnKind {
     u32 flags;  // 1 model, 2 sprite
     Ptr<void> def;
@@ -101,31 +82,8 @@ struct SpawnKind {
     Fn start;
 };
 
-#pragma pack(push, 2)
-struct CanyonPiece : Track {  // flags 0x10: something waits here, 0x20: it has been set free
-    u16 spawnCount;
-    Ptr<Spawn> spawns;
-};
-#pragma pack(pop)
-static_assert(sizeof(CanyonPiece) == 0x2a);
 
-// The part of the behaviours of ship and camera that says where in the canyon they are.
-struct CanyonShip : Behaviour {
-    i32 unknown30[14];
-    Ptr<CanyonPiece> piece;  // 0x68
-    u32 path;                // 0x6c, 1 at a fork, 8 not under way yet
-};
-struct CanyonCamera : Behaviour {
-    i32 unknown30[5];
-    Ptr<CanyonPiece> piece;  // 0x44
-    Vec from, to;            // 0x48
-};
-
-FLY_VAR(Object, cameraObject, 0xc0dc4);        // `camera` is its position
-FLY_VAR(Ptr<CanyonPiece>, canyonStart, 0x8ee20);
-FLY_VAR(Ptr<Behaviour>, updateList, 0x754b0);
-FLY_VAR(Ptr<Object>, nearObjects, 0xd7050);
-FLY_VAR(Ptr<Object>, farObjects, 0xd7054);     // seen from further away
+FLY_VAR(Ptr<Track>, canyonStart, 0x8ee20);
 FLY_VAR(Ptr<Object>, canyonObjects, 0x10d07c);  // the pieces in view
 
 // The head of any list as a list of nodes.

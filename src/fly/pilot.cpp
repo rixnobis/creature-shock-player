@@ -7,10 +7,10 @@ namespace fly {
 
 namespace {
 
-constexpr Fn StepPlayer{0x3015f};
-constexpr Fn StepControls{0x30947};
-constexpr Fn StepWeapons{0x315d0};
-constexpr Fn DrawTurnedSprite{0x2ce19};
+constexpr Fn StepPlayer = address::stepPlayer;
+constexpr Fn StepControls = address::stepControls;
+constexpr Fn StepWeapons = address::stepWeapons;
+constexpr Fn DrawTurnedSprite = address::drawShip;
 
 constexpr i32 NormalSpeed = 0x2000;
 constexpr i32 FullShield = 0x2000;
@@ -19,9 +19,9 @@ constexpr u32 LastTrack = 0x8a8bc;
 FLY_VAR(const Vec, startPosition, 0x2fed8);
 FLY_VAR(SpriteDef, shipSprite, 0xb1850);
 FLY_VAR(i32, shipBox, 0xb1878);
-FLY_VAR(Steering, shipSteering, 0xe1ed0);
-FLY_VAR(const Steering, defaultSteering, 0x75abf);
-FLY_VAR(Weapon, shipWeapon, 0x75b17);
+FLY_VAR(ShipSteering, shipSteering, 0xe1ed0);
+FLY_VAR(const ShipSteering, defaultSteering, 0x75abf);
+FLY_VAR(Launcher, shipWeapon, 0x75b17);
 FLY_VAR(i32, windPhaseX, 0x75b93);
 FLY_VAR(i32, windPhaseZ, 0x75b97);
 FLY_VAR(Ptr<Matrix>, currentMatrix, 0xd2b44);
@@ -55,22 +55,22 @@ i32 steeringSpeed(i32 speed) {
 
 }  // namespace
 
-Player* makePlayer() { return makePlayerAt(&startPosition, &shipSprite, &pilotInput, &shipSteering, &shipWeapon); }
+Player* makePlayer() { return makePlayerAt(&startPosition, &shipSprite, &controlBits, &shipSteering, &shipWeapon); }
 
-Player* makePlayerAt(const Vec* pos, SpriteDef* sprite, u32* input, Steering* steering, Weapon* weapon) {
-    Player* p = call<Player*>(Fn{0x2677f}, StepPlayer, u32(sizeof(Player)), 0);
-    setName(p->name, 0x71688);
+Player* makePlayerAt(const Vec* pos, SpriteDef* sprite, u32* input, ShipSteering* steering, Launcher* weapon) {
+    Player* p = static_cast<Player*>(newBehaviour(StepPlayer, u32(sizeof(Player)), 0));
+    copyName(p->name, 0x71688);
     p->input = input;
 
-    Object* o = call<Object*>(Fn{0x2a809});
-    setName(o->name, 0x71688);
+    Object* o = newObject();
+    copyName(o->name, 0x71688);
     p->object = o;
     o->behaviour = p;
     o->flags = 0x4000;
     o->anim.def = sprite;
-    call(Fn{0x2474a}, &o->anim);
+    startAnimation(&o->anim);
     o->draw = DrawTurnedSprite;
-    call(Fn{0x2a996}, o);
+    setNaturalSize(o);
 
     p->controls = makeControls(p, steering, input);
     p->throttle.speed = NormalSpeed;
@@ -82,17 +82,17 @@ Player* makePlayerAt(const Vec* pos, SpriteDef* sprite, u32* input, Steering* st
     o->angle = {0, 0, 0};
     giveMotion(o, 0xca);
 
-    o->colliders = call<Collider*>(Fn{0x3b6b7}, o, 0x2f63, 1, (o->flags & 0x3000) >> 12, &shipBox);
+    o->colliders = addCollider(o, 0x2f63, 1, (o->flags & 0x3000) >> 12, &shipBox);
     o->colliders->health = FullShield;
     o->colliders->damage = 0x666;
 
-    Collider* sensor = call<Collider*>(Fn{0x3b6b7}, 0, 9, 0, 3, &p->track);
+    Collider* sensor = addCollider(0, 9, 0, 3, &p->track);
     sensor->health = 0x1fa4;
     sensor->radius = o->anim.def->hitRadius;
     sensor->object = o;
     p->wallSensor = sensor;
 
-    link(&shipObjects, &o->node);
+    link(&objects, &o->node);
     link(&behaviours, &p->node);
     return p;
 }
@@ -100,14 +100,14 @@ Player* makePlayerAt(const Vec* pos, SpriteDef* sprite, u32* input, Steering* st
 void stepPlayer(Player* p) {
     Object* o = p->object;
     Collider* hull = o->colliders;
-    auto spark = [p] { call(Fn{0x3e210}, p, 0); };
+    auto spark = [p] { attachedSparkFromHit(p); };
 
     if (p->wallSensor->flagBytes[2] & 0x80) {
         p->wallSensor->flagBytes[2] &= 0xe;
         for (int i = 0; i < 4; i++) spark();
     }
     if (hull->flagBytes[2] & 0xf0) {
-        call(Fn{0x25205}, 2);
+        playEffect(2);
         o->flagBytes[3] |= 2;
         if (hull->flagBytes[2] & 2)
             for (int i = 0; i < 2; i++) spark();
@@ -121,8 +121,8 @@ void stepPlayer(Player* p) {
         p->throttle.rate = 0x1000;
         p->throttle.returnRate = 0;
         p->throttle.hold = 0x28000;
-        if (p->wallSensor) call(Fn{0x3b827}, &p->wallSensor);
-        call(Fn{0x3e3f4}, p, Ptr<u8>::at(0x75b23));
+        if (p->wallSensor) dropCollider(&p->wallSensor);
+        blowUp(p, &at<Blast>(0x75b23));
         return;
     }
 
@@ -142,8 +142,8 @@ void setRoom(const TrackShape* s) {
 
 // Sends the camera to the near end of a piece of the canyon.
 void headFor(const Track* t) {
-    chaseCamera->goal = {t->pos.x, t->pos.y, t->pos.z + t->shape->from};
-    chaseCamera->flags &= ~1u;
+    theCamera->nextMiddle = {t->pos.x, t->pos.y, t->pos.z + t->shape->from};
+    theCamera->turning &= ~1;
     setRoom(t->shape);
 }
 
@@ -151,14 +151,14 @@ void enterTrack(Player* p) {
     Track* t = p->track;
     if ((t->flags & 3) == 1) {  // a fork: keep to its middle until the ship has chosen
         p->trackFlags = Player::AtFork;
-        chaseCamera->flags |= 1;
-        chaseCamera->speedX = chaseCamera->speedY = 0;
-        chaseCamera->goal = t->pos;
+        theCamera->turning |= 1;
+        theCamera->sideways = theCamera->upwards = 0;
+        theCamera->nextMiddle = t->pos;
         setRoom(t->shape);
         return;
     }
 
-    chaseCamera->flags &= ~1u;
+    theCamera->turning &= ~1;
     p->trackFlags = 0;
     if (addressOf(t) == LastTrack) canyonPassed = true;
     if (Track* next = t->next[0] ? t->next[0] : t->next[1])
@@ -192,16 +192,16 @@ void chooseBranch(Player* p) {
 
 void followCanyon(Player* p) {
     // 0x40b22 moves `track` on to the piece the ship is in and tells whether that is a new one.
-    if ((p->trackFlags & Player::NewTrack) || call<bool>(Fn{0x40b22}, &p->track, &p->object->world)) {
+    if ((p->trackFlags & Player::NewTrack) || followPiece(&p->track, &p->object->world)) {
         if (p->track) enterTrack(p);
     } else if (p->trackFlags & Player::AtFork)
         chooseBranch(p);
 }
 
 void readInput(u32* input) {
-    u32 buttons = call<u32>(Fn{0x14538}, &mouseX, &mouseY);
+    u32 buttons = readMouse(&mouseX, &mouseY);
     i32 x = mouseX - MouseCentreX, y = mouseY - MouseCentreY;
-    call(Fn{0x1466a}, MouseCentreX, MouseCentreY);
+    placeMouse(MouseCentreX, MouseCentreY);
 
     u32 in = 0;
     if (x > 1) in |= MouseRight;
@@ -213,14 +213,14 @@ void readInput(u32* input) {
     *input = in;
 }
 
-Controls* makeControls(Player* p, Steering* steering, u32* input) {
-    Controls* c = call<Controls*>(Fn{0x2677f}, StepControls, u32(sizeof(Controls)), 0);
-    setName(c->name, 0x7168f);
+Controls* makeControls(Player* p, ShipSteering* steering, u32* input) {
+    Controls* c = static_cast<Controls*>(newBehaviour(StepControls, u32(sizeof(Controls)), 0));
+    copyName(c->name, 0x7168f);
     c->owner = p;
     c->input = input;
     c->steering = steering;
 
-    memcpy(steering, &defaultSteering, sizeof(Steering));
+    memcpy(steering, &defaultSteering, sizeof(ShipSteering));
     if (stage == 0) {
         steering->pitchRate = 0x2000;
         steering->pitchReturn = 0x1555;
@@ -244,7 +244,7 @@ void stepControls(Controls* c) {
     drive(&c->unused, c->owner->object);
 }
 
-void steer(i32*, Object* o, Steering* s, u32 input) {
+void steer(i32*, Object* o, ShipSteering* s, u32 input) {
     const Throttle& throttle = static_cast<Player*>(o->behaviour.get())->throttle;
     if (shipLost) input = 0;
     i32 speed = steeringSpeed(throttle.flags & Throttle::FullSteering ? NormalSpeed : throttle.speed);
@@ -276,14 +276,14 @@ void steer(i32*, Object* o, Steering* s, u32 input) {
         level(o->angle.z, s->rollReturn);
 
     o->angle.y = o->angle.z;  // it turns as far as it leans
-    call(Fn{0x2a4a5}, o);
+    matrixChanged(o);
 }
 
 void drive(i32*, Object* o) {
     Player* p = static_cast<Player*>(o->behaviour.get());
     Motion* m = o->motion;
     Collider* hull = o->colliders;
-    const Steering* s = p->controls->steering;
+    const ShipSteering* s = p->controls->steering;
 
     // Without engine and wind there remains what hits have given the ship. That is slowed down.
     subtract(m->speed, p->drive);
@@ -303,7 +303,7 @@ void drive(i32*, Object* o) {
     }
 
     stepThrottle(&p->throttle);
-    currentMatrix = call<Matrix*>(Fn{0x2816d}, o);
+    currentMatrix = worldMatrix(o);
     const Matrix& matrix = *currentMatrix;
     i32 forward = shipLost ? 0 : p->throttle.speed * 0x2800 / NormalSpeed;
     p->drive = {(forward * matrix.m[0][2]) >> 15, (forward * matrix.m[1][2]) >> 15, (forward * matrix.m[2][2]) >> 15};
@@ -329,7 +329,7 @@ void drive(i32*, Object* o) {
 // High up in the canyon a wind shakes the ship and presses it down, the more the higher it flies (y points down).
 void blowWind(Object* o, Vec* wind) {
     i32 height = std::clamp(-0x640 - o->world.y, 0, 0x3c0);
-    auto sine = [](i32 angle) { return call<i32>(Fn{0x27ee4}, angle); };
+    
     auto gust = [](i32 strength) { return (((random() & 0xfff) * strength) >> 12) + strength; };
 
     windPhaseX += perFrame(0x4000);
@@ -371,7 +371,7 @@ i32 stepThrottle(Throttle* t) {
 
 void keepInside(Object* o, i32* unused) {
     *unused = 0;
-    const Vec& middle = chaseCamera->middle;
+    const Vec& middle = theCamera->middle;
     const View& view = *scenery->view;
 
     auto moveX = [o](i32 x) { o->world.x = o->pos.x = x; };
@@ -383,9 +383,9 @@ void keepInside(Object* o, i32* unused) {
     if (o->pos.y >= middle.y + view.halfHeight) moveY(middle.y + view.halfHeight);
 }
 
-Weapons* makeWeapons(Player* p, Weapon* weapon, u32* input) {
-    Weapons* w = call<Weapons*>(Fn{0x2677f}, StepWeapons, u32(sizeof(Weapons)), 0);
-    setName(w->name, 0x71695);
+Weapons* makeWeapons(Player* p, Launcher* weapon, u32* input) {
+    Weapons* w = static_cast<Weapons*>(newBehaviour(StepWeapons, u32(sizeof(Weapons)), 0));
+    copyName(w->name, 0x71695);
     w->owner = p;
     w->input = input;
     w->weapon = weapon;
