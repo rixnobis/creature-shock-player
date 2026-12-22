@@ -17,14 +17,12 @@ constexpr i32 FullShield = 0x2000;
 constexpr u32 LastTrack = 0x8a8bc;
 
 FLY_VAR(const Vec, startPosition, 0x2fed8);
-FLY_VAR(SpriteDef, shipSprite, 0xb1850);
 FLY_VAR(i32, shipBox, 0xb1878);
 FLY_VAR(ShipSteering, shipSteering, 0xe1ed0);
 FLY_VAR(const ShipSteering, defaultSteering, 0x75abf);
 FLY_VAR(Launcher, shipWeapon, 0x75b17);
 FLY_VAR(i32, windPhaseX, 0x75b93);
 FLY_VAR(i32, windPhaseZ, 0x75b97);
-FLY_VAR(Ptr<Matrix>, currentMatrix, 0xd2b44);
 
 // The mouse functions store through pointers, so they need a place in this memory: just above the heap.
 FLY_VAR(i32, mouseX, HeapEnd);
@@ -303,8 +301,8 @@ void drive(i32*, Object* o) {
     }
 
     stepThrottle(&p->throttle);
-    currentMatrix = worldMatrix(o);
-    const Matrix& matrix = *currentMatrix;
+    objectMatrix = worldMatrix(o);
+    const Matrix& matrix = *objectMatrix;
     i32 forward = shipLost ? 0 : p->throttle.speed * 0x2800 / NormalSpeed;
     p->drive = {(forward * matrix.m[0][2]) >> 15, (forward * matrix.m[1][2]) >> 15, (forward * matrix.m[2][2]) >> 15};
 

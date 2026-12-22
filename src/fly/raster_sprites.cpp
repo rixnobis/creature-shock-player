@@ -218,7 +218,7 @@ void drawSprite(const Image* image, i32 x, i32 y, u32 scale) {
     if (scale > 0x7fff) return;
     const i16 hotX = i32(scale * image->ax) >> 8;
     const i16 hotY = i32(u16(scale * RowScale >> 8) * image->ay) >> 8;
-    zoomImage(i16(x) - hotX, i16(y) - hotY, scale, image->w, image->h, image->pixels, spritePicture);
+    zoomImage(i16(x) - hotX, i16(y) - hotY, scale, image->w, image->h, image->pixels, drawTarget);
 }
 
 // ---- Background pictures ----

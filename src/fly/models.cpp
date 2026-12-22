@@ -167,16 +167,16 @@ void projectFrom(Vec* point, Vec* eye, Point* screen) {
 void turnWantedVertices(Object* o) {
     Mesh* mesh = o->anim.mesh;
     if (mesh->shift == 0)
-        turnedVertexCount = turnVertices(mesh->vertices, &viewPoints, &viewMatrix);
+        turnedVertexCount = turnVertices(mesh->vertices, &viewPoints, &modelToCamera);
     else if (mesh->shift == 4)
-        turnedVertexCount = turnSmallVertices(mesh->vertices, &viewPoints, &viewMatrix);
+        turnedVertexCount = turnSmallVertices(mesh->vertices, &viewPoints, &modelToCamera);
 }
 
 void turnAllVertices(Object* o) {
     Mesh* mesh = o->anim.mesh;
     int shift = (15 - mesh->shift) & 31;
     const i16* v = mesh->vertices;
-    const auto& m = viewMatrix.m;
+    const auto& m = modelToCamera.m;
     for (i32 i = 0; i < modelVertexCount; i++, v += 3) {
         auto turned = [&](const i32* row) { return (v[0] * row[0] + v[1] * row[1] + v[2] * row[2]) >> shift; };
         (&viewVertices)[i] = {turned(m[0]), turned(m[1]), turned(m[2])};
@@ -241,7 +241,7 @@ DrawList* layerOfModel() { return &drawLists + (drawnModel->flags & 3); }
 // Marks the quads that face the camera, and their corners.
 void cullQuads(const Mesh& mesh, const Vec& pos) {
     Vec eye{-pos.x, -pos.y, -pos.z};
-    turnBack(&eye, &eye, &viewMatrix);
+    turnBack(&eye, &eye, &modelToCamera);
     clearWanted(mesh.vertexCount, mesh.quadCount);
     for (u32 i = 0; i < u32(mesh.quadCount); i++) {
         const Quad& quad = mesh.quads[i];

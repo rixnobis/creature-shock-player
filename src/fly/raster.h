@@ -35,7 +35,9 @@ FLY_VAR(Ptr<Ptr<Face>>, lastLink, 0x10b744);
 FLY_VAR(Ptr<Ptr<Face>>, firstLink, 0x10b748);
 
 FLY_VAR(i32, viewSize, 0xbc8e4);  // the player's choice of a smaller view: 0 full, 1 7/8, 2 3/4, 3 5/8, 4 half
-FLY_VAR(Ptr<u8>, spritePicture, 0xbe64c);
+
+FLY_VAR(Ptr<u8>, drawTarget, 0xbe64c);   // the picture sprites and stars are drawn into
+FLY_VAR(Ptr<u8>, videoMemory, 0xbe668);  // the one on show
 
 // The scene is computed for square pixels, those of the picture are taller: rows * 210 / 256.
 constexpr i32 RowScale = 210;

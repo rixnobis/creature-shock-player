@@ -21,7 +21,7 @@ Behaviour* launchMissile(Behaviour* shooter, Vec* muzzle) {
     Object* o = m->object;
     m->shooter = shooter->object;
     m->time = now + MissileLife;
-    showSprite(o, &at<SpriteDef>(0xb1974));
+    showSprite(o, &laserSprite);
 
     // The muzzle is not turned with the ship: the original does turn it, but then uses the unturned one.
     Matrix* direction = matrixOf(shooter->object);
@@ -145,7 +145,7 @@ Behaviour* addRandomKamikaze() {
 Behaviour* addKamikaze(Vec* pos, i32 roll) {
     Kamikaze* k = create<Kamikaze>(address::stepKamikaze, 0x716b1, EnemyObject);
     Object* o = k->object;
-    showSprite(o, &at<SpriteDef>(0x852bc));
+    showSprite(o, &kamikazeSprite);
     o->pos = *pos;
     o->angle = {0, -0x8000, roll};
     giveMotion(o, 0x5fa)->ownSpeed.z = 0x3200;
@@ -311,7 +311,7 @@ Behaviour* addRandomManta() {
 Behaviour* addManta(Vec* pos, Vec* angle, i32 speed) {
     Manta* manta = create<Manta>(address::stepManta, 0x716cb, EnemyObject);
     Object* o = manta->object;
-    showSprite(o, &at<SpriteDef>(0x8697c));
+    showSprite(o, &mantaSprite);
     o->pos = *pos;
     o->angle = *angle;
     giveMotion(o, 0x1fa)->ownSpeed.z = speed;
@@ -459,7 +459,7 @@ Behaviour* addRandomAntibody() {
 Behaviour* addAntibody(Vec* pos, Vec* angle) {
     Antibody* a = create<Antibody>(address::stepAntibody, 0x716d9, EnemyObject);
     Object* o = a->object;
-    showSprite(o, &at<SpriteDef>(0x7b0c0));
+    showSprite(o, &antibodySprite);
     o->pos = *pos;
     o->angle = *angle;
     giveMotion(o, 0x5fa)->ownSpeed.z = AntibodySpeed;

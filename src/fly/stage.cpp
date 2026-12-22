@@ -1,11 +1,14 @@
 // A flying mission from start to end, and what every mission needs: colours, sounds and tables.
-#include "pilot.h"
 #include "stage.h"
 
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
 #include <string>
+
+#include "models.h"
+#include "pilot.h"
+#include "raster.h"
 
 namespace fly {
 namespace {
@@ -15,18 +18,10 @@ constexpr i32 ClockPerTime = 36;  // the machine's clock (1193180 Hz) runs this 
 constexpr i32 FirstFrame = 0x444;
 constexpr i32 LongestFrame = 0x4000;
 
-FLY_VAR(i32, stageCopy, 0x75320);
 FLY_VAR(Ptr<Motion>, shipMotion, 0x75378);
 FLY_VAR(Ptr<Collider>, shipCollider, 0x7537c);
-FLY_VAR(Ptr<Behaviour>, lastEnemy, 0x75380);  // the first mission is won when it is gone
 FLY_VAR(Ptr<Script>, waves, 0x75384);
-FLY_VAR(Ptr<Object>, target, 0x75388);  // what the enemies aim at
 FLY_VAR(u32, frameCount, 0x7538c);
-FLY_VAR(u8, shipDestroyed, 0x75abc);
-FLY_VAR(u8, canyonLeft, 0x75abd);  // the ship is at the canyon's end
-FLY_VAR(u8, muteExplosion, 0x76b54);  // the next one
-FLY_VAR(i32, hitDifficulty, 0x76a18);
-FLY_VAR(Ptr<OverlayEntry>, hudObjects, 0x76a50);
 FLY_VAR(Ptr<Behaviour>, canyonCamera, 0xbfd44);
 FLY_VAR(Picture, starPicture, 0xbfd3c);
 FLY_VAR(Backdrop, canyonBackdrop, 0x79b04);
@@ -36,18 +31,9 @@ FLY_VAR(u32, waveScript, 0x78e90);
 
 FLY_VAR(u32, frameStart, 0xc0dbc);
 FLY_VAR(u32, clockNow, 0xc0dc0);
-FLY_VAR(Ptr<u8>, drawTarget, 0xbe64c);
-FLY_VAR(Ptr<u8>, shownPicture, 0xbe668);
-
-FLY_VAR(SpriteDef, shipSprite, 0xb1850);
-FLY_VAR(SpriteDef, laserSprite, 0xb1974);
-FLY_VAR(SpriteDef, shieldSprite, 0x878b0);
 FLY_VAR(Face, sparkFace, 0xb1f4c);
 
-FLY_VAR(Ptr<i16>, sineTable, 0xbfd50);        // a quarter turn in 8192 steps
-FLY_VAR(Ptr<i16>, arcSineTable, 0xbfd48);     // of -1 to 1 in 256 steps
-FLY_VAR(Ptr<i16>, arcTangentTable, 0xbfd4c);  // of 0 to 1 in 512 steps
-FLY_VAR(double, halfPi, 0x7158c);             // both to eleven places only
+FLY_VAR(double, halfPi, 0x7158c);  // both to eleven places only
 FLY_VAR(double, pi, 0x715b4);
 
 struct Colour {
@@ -56,10 +42,6 @@ struct Colour {
 using Palette = Colour[256];
 FLY_VAR(Palette, outerPalette, 0xc03a4);  // of the rest of the game
 FLY_VAR(Palette, missionPalette, 0xc06a4);
-FLY_VAR(Ptr<u8>, colourTable, 0xe1e88);  // 5:5:5 to a palette index
-
-using Noise = i32[256];
-FLY_VAR(Noise, noiseNumbers, 0xc09a4);
 
 u32 arenaMark;  // how full the scratch arena was before the mission
 
@@ -85,8 +67,8 @@ void takePlayer() {
     ship = player->object;
     shipMotion = ship->motion;
     shipCollider = ship->colliders;
-    target = ship;
-    shipDestroyed = 0;
+    aimedAt = ship;
+    shipLost = false;
 }
 
 void moveObjects() {
@@ -104,7 +86,7 @@ void drawShapes() {
 
 bool missionOver() {
     if (player && (player->flags & 1)) return true;
-    if (canyonLeft) return true;
+    if (canyonPassed) return true;
     return stage == Asteroids && lastEnemy && (lastEnemy->flags & 1);
 }
 
@@ -119,7 +101,7 @@ u8* loadSound(const char* name) {
     return voc;
 }
 
-i16 toFixed(double x) { return i16(i32(x)); }
+u16 toFixed(double x) { return u16(i32(x)); }
 
 }  // namespace
 
@@ -137,7 +119,7 @@ bool setUpMission() {
     setUpFaces();
     setIdentity(&cameraMatrix);
     now = 0;
-    hitDifficulty = difficulty;
+    stageDifficulty = difficulty;
     forgetObjects();
     resetColliders();
     resetMotions();
@@ -146,8 +128,8 @@ bool setUpMission() {
     resetOverlay();
     resetWaypoints();
     cameraLevel = 0;
-    muteExplosion = 0;
-    canyonLeft = 0;
+    nextIsSilent = 0;
+    canyonPassed = false;
 
     switch (stage) {
         case Asteroids:
@@ -174,7 +156,7 @@ bool setUpMission() {
             takePlayer();
             showShield(static_cast<Player*>(player.get()));
             canyonCamera = static_cast<Behaviour*>(followWithCamera(player, address::followInCanyon));
-            enterCanyon(canyonStart, true, target, &cameraObject);
+            enterCanyon(canyonStart, true, aimedAt, &cameraObject);
             makeDrone(static_cast<Player*>(player.get())->track, player);
             resetSpawns();
             canyonReady();
@@ -264,10 +246,10 @@ bool missionFrame() {
     sightObjects(as<Object>(farObjects));
     scenery->view->farthest = 92160;
     drawSightings();  // each object in view adds its faces to the frame's lists
-    drawOverlay(hudObjects);
+    drawOverlay(as<OverlayEntry>(overlay));
     drawFrame();
     drawShapes();
-    showFrame(backbuffer, shownPicture);
+    showFrame(backbuffer, videoMemory);
 
     clockNow = readClock();
     waitForFrame(0xb40000 / (clockNow - frameStart));
@@ -296,16 +278,17 @@ bool endMission() {
 
 // ---- Tables ----
 
-// All values are cut, not rounded, to 16 bits with 1 = 32768 or half a turn = 32768.
+// All values are cut, not rounded, to 16 bits with 1 = 32768 or half a turn = 32768. Negative ones come out as large
+// positive ones, see arcSine().
 void makeAngleTables() {
     constexpr i32 Sines = 8192, ArcSines = 257, ArcTangents = 512;
-    sineTable = static_cast<i16*>(allocateClear(Sines * sizeof(i16)));
+    sineTable = static_cast<u16*>(allocateClear(Sines * sizeof(u16)));
     for (i32 i = 0; i < Sines; i++) sineTable[i] = toFixed(std::sin(i * halfPi / Sines) * 32768);
 
-    arcSineTable = static_cast<i16*>(allocateClear(ArcSines * sizeof(i16)));
+    arcSineTable = static_cast<u16*>(allocateClear(ArcSines * sizeof(u16)));
     for (i32 i = 0; i < ArcSines; i++) arcSineTable[i] = toFixed(std::asin(i / 128.0 - 1) / pi * 32768);
 
-    arcTangentTable = static_cast<i16*>(allocateClear(ArcTangents * sizeof(i16)));
+    arcTangentTable = static_cast<u16*>(allocateClear(ArcTangents * sizeof(u16)));
     for (i32 i = 0; i < ArcTangents; i++) arcTangentTable[i] = toFixed(std::atan(i / 512.0) / pi * 32768);
 }
 
@@ -317,7 +300,7 @@ void freeAngleTables() {
 
 void makeNoise() {
     seedRandom(0);
-    for (i32& value : noiseNumbers) value = random() & 0xfff;
+    for (i32& value : noiseTable) value = random() & 0xfff;
 }
 
 // ---- Colours ----
@@ -334,21 +317,21 @@ void loadColours(i32 mission) {
     snprintf(name, sizeof name, "LEVEL%d.COL", mission + 1);
     file = readFile(8, name);
     if (file.size) {
-        colourTable = static_cast<u8*>(allocate(TableBytes));
-        memcpy(colourTable, file.data, file.size < TableBytes ? file.size : TableBytes);
+        paletteOfColour = static_cast<u8*>(allocate(TableBytes));
+        memcpy(paletteOfColour, file.data, file.size < TableBytes ? file.size : TableBytes);
     } else
-        colourTable = nullptr;
+        paletteOfColour = nullptr;
 
     readPalette(bytesOf(outerPalette));
     fadeOut(bytesOf(outerPalette));
-    memset(shownPicture, 0, ScreenBytes);
+    memset(videoMemory, 0, ScreenBytes);
     setPalette(bytesOf(missionPalette));
 }
 
 void restoreColours() {
     fadeOut(bytesOf(missionPalette));
-    memset(shownPicture, 0, ScreenBytes);
-    release(colourTable);
+    memset(videoMemory, 0, ScreenBytes);
+    release(paletteOfColour);
     setPalette(bytesOf(outerPalette));
 }
 

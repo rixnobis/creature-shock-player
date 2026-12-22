@@ -8,13 +8,8 @@ using namespace foetools;
 
 namespace {
 
-FLY_VAR(SpawnKind, firstKind, 0x79ba4);
-FLY_VAR(Ptr<Track>, shotTrack, 0x76ab4);  // the piece of canyon a shot that is made now starts in
-FLY_VAR(i32, stageDifficulty, 0x76a18);
 FLY_VAR(Matrix, flameTurn, 0xd7058);
 FLY_VAR(i32, swings, 0x76a06);  // the angles a loose stalactite swings to, in turns to either side
-
-const SpawnKind& kindOf(const Spawn* place) { return (&firstKind)[place->kind]; }
 
 Vec positionOf(const Vec& origin, const Spawn* place) {
     return origin + Vec{place->x, place->y, place->z};
