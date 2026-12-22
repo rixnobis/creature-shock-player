@@ -158,6 +158,7 @@ void AutoRobot::frame(Host& host, Mouse& mouse, bool& bomb, bool& key) {
         mouse.right = true;
         return;
     }
+    if (l->fight && loser) return;
     if (l->fight && l->player.health * 2 < l->player.maxHealth && l->player.bombs > 0 && frame_ % 30 == 0) bomb = true;
     if (l->fight == 2) {
         if (!l->aim) return;

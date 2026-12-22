@@ -44,6 +44,7 @@ void usage(const char* self) {
                  "  --soundfont <file>     music on a SoundFont (.sf2)\n"
                  "  --robot <file>         no window: play from a list of actions (see src/robot.h)\n"
                  "  --auto <frames>        no window: the player plays by itself for so long\n"
+                 "  --lose                 with --auto, never fight back\n"
                  "  --record <folder>      with --auto, save every picture and the sound\n",
                  self);
 }
@@ -462,6 +463,7 @@ int run(int argc, char** argv) {
     int number = 0, difficulty = -1;
     MusicDevice device = MusicDevice::SoundBlaster;
     std::string soundFont;
+    bool lose = false;
     uint32_t node = 0;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -480,6 +482,8 @@ int run(int argc, char** argv) {
             autoFrames = std::atoi(next().c_str());
         } else if (a == "--record") {
             recordFolder = next();
+        } else if (a == "--lose") {
+            lose = true;
         } else if (a == "--ultrasound") {
             device = MusicDevice::UltraSound;
         } else if (a == "--soundfont") {
@@ -547,6 +551,7 @@ int run(int argc, char** argv) {
     Recorder recorder;
     if (!recordFolder.empty() && !recorder.open(recordFolder)) return 1;
     AutoRobot automatic(&p->level, &p->story.inMissionMenu, autoFrames, recordFolder.empty() ? nullptr : &recorder);
+    automatic.loser = lose;
     if (autoFrames > 0) {
         p->host.runHeadless(&automatic);
     } else if (!robotFile.empty()) {
