@@ -17,7 +17,7 @@ class MusicSynth {
     virtual void reset() = 0;
     virtual void event(uint8_t status, uint8_t a, uint8_t b) = 0;
     virtual void render(int16_t* stereo, int n) = 0;  // adds n frames
-    virtual void setBank(const Bytes& song) {}
+    virtual void setBank(const Bytes&) {}
 };
 
 std::unique_ptr<MusicSynth> makeFmSynth();

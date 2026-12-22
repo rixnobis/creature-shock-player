@@ -24,7 +24,7 @@ class Audio {
     void play(const Sound& s, int priority, bool loop = false);
     void stopSounds();
 
-    void beginVideo();              // forget what is left of the previous video's sound
+    void beginVideo();              // what is already queued of the last video's sound still plays
     void queueVideo(const Bytes& voc);  // the next piece of the VOC stream; empty when a frame has none
 
     void playMusic(const std::string& name);
@@ -52,10 +52,13 @@ class Audio {
     std::mutex lock_;
     SDL_AudioStream* stream_ = nullptr;
     Voice voices_[2];
-    std::deque<uint8_t> video_;  // samples ready to play
-    Bytes videoBlock_;           // the VOC block being put together
-    double videoStep_ = 0, videoPos_ = 0;
-    bool videoOn_ = false;
+    struct Block {
+        Bytes samples;
+        double step = 0;
+    };
+    std::deque<Block> video_;  // the first one is playing
+    Bytes videoBlock_;         // the VOC block being put together
+    double videoPos_ = 0;
     Music music_;
     const GameData& data_;
     std::vector<int16_t> cd_;

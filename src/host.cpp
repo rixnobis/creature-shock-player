@@ -187,6 +187,13 @@ void Host::flushInput() {
 
 void Host::applyVolumes() { audio.setVolumes(soundOff_ ? 0 : soundVolume, musicOff_ ? 0 : musicVolume); }
 
+void Host::setVolumes(int sound, int music) {
+    soundVolume = sound;
+    musicVolume = music;
+    soundOff_ = musicOff_ = false;
+    applyVolumes();
+}
+
 void Host::toggleSound() {
     soundOff_ = !soundOff_;
     applyVolumes();
@@ -212,8 +219,9 @@ void Host::waitUntil(double t) {
             audio.pause(true);
             while (pauseKey_ && !quitting_ && !leaving_) drawFrame(true);
             audio.pause(false);
-            clock_ = (double)SDL_GetTicksNS() / 1e6;
-            t = clock_;
+            double now = (double)SDL_GetTicksNS() / 1e6;
+            paused_ += now - clock_;
+            clock_ = t = now;
         }
         if (quitting_ || leaving_) break;
         double left = t - clock_;
@@ -227,7 +235,7 @@ void Host::waitUntil(double t) {
 
 void Host::show() {
     stepFlash();
-    due_ = std::max(due_ + period_, clock_ - period_);
+    due_ = std::max(due_ + period_, clock_);
     if (robot_) robot_->frame(*this, now_, bomb_, key_);
     if (robot_) latched_ = now_;
     waitUntil(due_);
@@ -285,6 +293,7 @@ void Host::fadeIn(const Palette& pal) {
 
 void Host::drawFrame(bool game) {
     pump();
+    game_ = game;
 
     if (game) {
         void* pixels;

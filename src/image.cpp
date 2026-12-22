@@ -93,6 +93,13 @@ bool loadPaletteAt(const GameData& d, const std::string& name, Palette& pal, int
     return true;
 }
 
+bool loadPaletteTail(const GameData& d, const std::string& name, Palette& pal, int first) {
+    Palette whole;
+    if (!loadPalette(d, name, whole)) return false;
+    std::copy(whole.begin() + first * 3, whole.end(), pal.begin() + first * 3);
+    return true;
+}
+
 bool loadSpr(const GameData& d, const std::string& name, Image& out) {
     Bytes b;
     if (!d.load(name, b) || !header(b, 0, out)) return false;

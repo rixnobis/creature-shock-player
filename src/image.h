@@ -32,6 +32,9 @@ bool loadPalette(const GameData& d, const std::string& name, Palette& pal);
 // Counted palette (u16 colours, then the triplets) written into `pal` from entry `first`.
 bool loadPaletteAt(const GameData& d, const std::string& name, Palette& pal, int first);
 
+// The entries from `first` on of a whole palette file.
+bool loadPaletteTail(const GameData& d, const std::string& name, Palette& pal, int first);
+
 bool loadSpr(const GameData& d, const std::string& name, Image& out);                 // .SPR, raw
 bool loadSpc(const GameData& d, const std::string& name, Image& out, int colourBase);  // .SPC, packed
 bool loadAni(const GameData& d, const std::string& name, std::vector<Image>& out, int colourBase);  // .ANI
