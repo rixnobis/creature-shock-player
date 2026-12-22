@@ -3,7 +3,6 @@
 #include "stage.h"
 
 #include <algorithm>
-#include <cstdlib>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -56,7 +55,7 @@ void mirror(Point* corners) {
 
 // An upright sprite is drawn by a faster way than one turned by a degree or more.
 void place(Face* face, Cel* cel, Point at, i32 roll, u32 scale, bool mirrored) {
-    if (std::abs(roll) < Degree) {
+    if (magnitude(roll) < Degree) {
         face->flags |= 8;
         face->at = {at.x, at.y, i32(scale)};
         if (mirrored) mirror(reinterpret_cast<Point*>(face->uv));

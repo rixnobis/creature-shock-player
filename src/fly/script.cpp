@@ -225,7 +225,7 @@ void setScriptGlobals() {
 
 Script* startScript(Behaviour* parent, u32* commands) {
     Script* script = static_cast<Script*>(newBehaviour(StepScript, u32(sizeof(Script)), 0));
-    memcpy(script->name, mem + ScriptName, 7);
+    setName(script->name, ScriptName, 7);
     script->at = commands;
     script->time = now;
     link(parent ? listOf(parent->children) : &behaviours, &script->node);
@@ -401,7 +401,7 @@ void stepScript(Script* script) {
 PatternPlayer* makePattern(Pattern* pattern) {
     PatternPlayer* player = static_cast<PatternPlayer*>(newBehaviour(StepPattern, u32(sizeof(PatternPlayer)), 0));
     if (!player) return nullptr;
-    memcpy(player->name, mem + PatternName, 8);
+    setName(player->name, PatternName, 8);
     player->pattern = pattern;
     if (pattern->assets) loadAssets(assetOwner, pattern->assets);
     return player;
@@ -434,7 +434,7 @@ void stepPattern(PatternPlayer* player) {
 PatternRow* makePatternRow(Pattern* first) {
     PatternRow* row = static_cast<PatternRow*>(newBehaviour(StepPatternRow, u32(sizeof(PatternRow)), 0));
     if (!row) return nullptr;
-    memcpy(row->name, mem + RowName, 6);
+    setName(row->name, RowName, 6);
     row->pattern = first;
     row->first = first;
     if (first->assets) loadAssets(assetOwner, first->assets);

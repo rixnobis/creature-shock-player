@@ -2,20 +2,14 @@
 // stalactites and stalagmites. The trains, cargo ships and drones are in foes2_convoys.cpp.
 #include "foes2.h"
 
-namespace fly {
+#include "foes_tools.h"
 
-using namespace foetools;
+namespace fly {
 
 namespace {
 
 FLY_VAR(Matrix, flameTurn, 0xd7058);
 FLY_VAR(i32, swings, 0x76a06);  // the angles a loose stalactite swings to, in turns to either side
-
-Vec positionOf(const Vec& origin, const Spawn* place) {
-    return origin + Vec{place->x, place->y, place->z};
-}
-
-void setCanyonFlags(Object* o) { o->flags |= 0x5000; }
 
 Ptr<Object> makePlaced(const Spawn* place, const Vec& pos) {
     const SpawnKind& kind = kindOf(place);
@@ -27,9 +21,9 @@ Ptr<Object> makePlaced(const Spawn* place, const Vec& pos) {
 // The behaviour of an object that is there already.
 template <class T>
 T* newFoeFor(Object* o, Fn step, u32 name, u32 state = 0) {
-    T* b = newFoe<T>(step, name, state);
+    T* b = namedBehaviour<T>(step, name, state);
     connect(b, o);
-    setCanyonFlags(o);
+    o->flags |= EnemyObject;
     return b;
 }
 
@@ -38,11 +32,11 @@ void randomDirection(Vec* direction, ShortAngle* angle) {
     angle->x = i16(randomBelow(0x10000) - 0x8000);
     angle->y = i16(randomBelow(0x10000) - 0x8000);
     angle->z = 0;
-    Local<Matrix> turn;
-    makeRotation(0, angle->x, angle->y, turn.get());
+    Local<Matrix> rotation;
+    matrixFromAngles(0, angle->x, angle->y, rotation.get());
     Local<Vec> v;
     *v = {0, 0, -0x7fff};
-    turnBy(v.get(), v.get(), turn.get());
+    turn(v.get(), v.get(), rotation.get());
     *direction = *v;
 }
 
@@ -57,9 +51,9 @@ void pullHome(const Vec& home, const Object* o, Motion* m, i32 strength) {
     stray = stray * 0x71c / 0x80;
     i32 pitch = randomBelow(stray + stray) - stray;
     i32 yaw = randomBelow(stray + stray) - stray;
-    Local<Matrix> turn;
-    makeRotation(0, pitch, yaw, turn.get());
-    turnBy(direction.get(), direction.get(), turn.get());
+    Local<Matrix> rotation;
+    matrixFromAngles(0, pitch, yaw, rotation.get());
+    turn(direction.get(), direction.get(), rotation.get());
     m->accel = scaled(*direction, strength);
 }
 
@@ -79,11 +73,11 @@ void changeSpeed(u32 flags, i32 target, i32 slowdown, i32 recovery, i32 hold) {
 
 // What only stands there: goes when the ship has passed.
 void stepObstacle(Behaviour* b) {
-    if (isBehind(b->object)) finish(b);
+    if (isBehind(b->object)) startDying(b);
 }
 
 Object* makeFixture(u8 isSprite, const Vec* pos, const ShortAngle* angle, void* def) {
-    Ptr<Object> o = takeObject();
+    Ptr<Object> o = newObject();
     setName(o->name, 0x71724);
     o->anim.model = static_cast<ModelDef*>(def);
     if (isSprite) {
@@ -126,14 +120,14 @@ void stepBarrier(Barrier* barrier) {
     Ptr<Motion> m = o->motion;
     Ptr<Collider> c = o->colliders;
     bool passed = isBehind(o);
-    if (passed) finish(barrier);
-    if ((c->flagBytes[2] & Touched) && objectMet(c).a == ship.a) c->damage = 0;  // it hurts the ship only once
+    if (passed) startDying(barrier);
+    if (isTouched(c) && objectMet(c).a == ship.a) c->damage = 0;  // it hurts the ship only once
     if (passed) return;
 
     switch (barrier->state) {
         case Closed:
             if (isHit(c)) {
-                c->flagBytes[2] &= ~AnyHit;
+                forgetHit(c);
                 bool left = barrier->opens & 1;
                 m->speed.x = left ? -Speed : Speed;
                 barrier->end = o->pos.x + (left ? -Way : Way);
@@ -166,10 +160,10 @@ void stepGeyser(Geyser* geyser) {
     Ptr<Object> o = geyser->object;
     Ptr<Collider> c = o->colliders;
     bool dead = isBehind(o);
-    if (dead) finish(geyser);
+    if (dead) startDying(geyser);
     if (isDestroyed(c)) {
-        burstInCanyon(geyser);
-        finish(geyser);
+        explode(geyser);
+        startDying(geyser);
         dead = true;
     }
     if (dead) return;
@@ -206,8 +200,8 @@ void stepGeyser(Geyser* geyser) {
 // A little in front of a point that is fixed to the object.
 static Vec muzzleOf(Object* o, u32 point) {
     Local<Vec> v;
-    turnBy(&at<Vec>(point), v.get(), matrixOf(o));
-    *v = *v + o->world;
+    turn(&at<Vec>(point), v.get(), matrixOf(o));
+    *v += o->world;
     v->z += 0x40;
     return *v;
 }
@@ -225,18 +219,15 @@ Behaviour* spitFlame(Behaviour* geyser) {
 }
 
 Behaviour* makeFlame(const Vec* pos, const Vec* angle, i32 speed) {
-    constexpr u32 Name = 0x7173a;
-    Behaviour* flame = newFoe<Behaviour>(address::stepFlame, Name);
-    Ptr<Object> o = takeObject();
-    setName(o->name, Name);
-    connect(flame, o);
+    Behaviour* flame = newFoe<Behaviour>(address::stepFlame, 0x7173a);
+    Ptr<Object> o = flame->object;
     wearSprite(o, &at<SpriteDef>(0x85e00));
     o->pos = *pos;
     Ptr<Motion> m = giveMotion(o, 0x4a);
     Local<Vec> up;
     *up = {0, -speed, 0};
-    makeRotation(angle->z, angle->x, angle->y, &flameTurn);
-    turnBy(up.get(), &m->speed, &flameTurn);
+    matrixFromAngles(angle->z, angle->x, angle->y, &flameTurn);
+    turn(up.get(), &m->speed, &flameTurn);
     o->worldAngle.z = o->angle.z = angle->z - 0x4000;
     giveCollider(o, 0x1211, 0x51, stageDifficulty < 2 ? i32(0.00125 * 0x8000) : i32(0.002 * 0x8000));
     addToScene(o);
@@ -244,7 +235,7 @@ Behaviour* makeFlame(const Vec* pos, const Vec* angle, i32 speed) {
 }
 
 void stepFlame(Behaviour* flame) {
-    if (isBehind(flame->object) || sequenceEnds(flame->object)) finish(flame);
+    if (isBehind(flame->object) || sequenceEnds(flame->object)) startDying(flame);
 }
 
 // ---- Laser pods ----
@@ -263,7 +254,7 @@ Behaviour* makeLaserPod(Track* track, const Spawn* place) {
 void stepLaserPod(LaserPod* pod) {
     enum { Loaded, Empty };
     if (isBehind(pod->object))
-        finish(pod);
+        startDying(pod);
     else if (pod->state == Loaded && isPast(pod->time)) {
         ejectPodGun(pod, pod->track);
         pod->state = Empty;
@@ -279,11 +270,8 @@ Behaviour* ejectPodGun(Behaviour* pod, Track* track) {
 }
 
 PodGun* makePodGun(const Vec* pos) {
-    constexpr u32 Name = 0x7174a;
-    PodGun* gun = newFoe<PodGun>(address::stepPodGun, Name);
-    Ptr<Object> o = takeObject();
-    setName(o->name, Name);
-    connect(gun, o);
+    PodGun* gun = newFoe<PodGun>(address::stepPodGun, 0x7174a);
+    Ptr<Object> o = gun->object;
     wearSprite(o, &at<SpriteDef>(0x86124));
     o->pos = *pos;
     Ptr<Motion> m = giveMotion(o, 0xca);
@@ -308,10 +296,10 @@ void stepPodGun(PodGun* gun) {
     Ptr<Motion> m = o->motion;
     Ptr<Collider> c = o->colliders;
     bool dead = isBehind(o);
-    if (dead) finish(gun);
+    if (dead) startDying(gun);
     if (isDestroyed(c)) {
-        burstInCanyon(gun);
-        finish(gun);
+        explode(gun);
+        startDying(gun);
         dead = true;
     }
     if (dead) return;
@@ -334,7 +322,7 @@ void stepPodGun(PodGun* gun) {
                 Gun* weapon = &at<Gun>(0x7643c) + gun->shot;
                 gun->shot = (gun->shot + 1) & 3;
                 shotTrack = gun->track;
-                shootWith(gun, weapon);
+                fire(gun, weapon);
                 shotTrack = nullptr;
                 gun->time = now + weapon->interval;
             }
@@ -342,7 +330,7 @@ void stepPodGun(PodGun* gun) {
         }
         case Closing:
             sequenceEnds(o);
-            if (o->pos.y >= gun->goneAt) finish(gun);
+            if (o->pos.y >= gun->goneAt) startDying(gun);
             break;
     }
 }
@@ -374,16 +362,16 @@ void stepProximityMine(ProximityMine* mine) {
     Ptr<Object> o = mine->object;
     Ptr<Motion> m = o->motion;
     if (isBehind(o)) {
-        freeCollider(&mine->trigger);
-        finish(mine);
+        dropCollider(&mine->trigger);
+        startDying(mine);
     } else if (isDestroyed(o->colliders)) {
-        burstInCanyon(mine);
-        freeCollider(&mine->trigger);
-        finish(mine);
+        explode(mine);
+        dropCollider(&mine->trigger);
+        startDying(mine);
     } else if (isHit(mine->trigger)) {
         explosionAt(&o->world, mine->trigger->radius);
-        freeCollider(&mine->trigger);
-        finish(mine);
+        dropCollider(&mine->trigger);
+        startDying(mine);
     } else if (mine->state == 0)
         pullHome(mine->home, o, m, 0xa00);
 }
@@ -414,8 +402,8 @@ void stepTurboRing(TurboRing* ring) {
     Ptr<Motion> m = o->motion;
     Ptr<Collider> c = o->colliders;
     bool passed = isBehind(o);
-    if (passed) finish(ring);
-    if ((c->flagBytes[2] & Touched) && objectMet(c)->behaviour.a == player.a)
+    if (passed) startDying(ring);
+    if (isTouched(c) && objectMet(c)->behaviour.a == player.a)
         changeSpeed(9, 0x3000, 0x1000, 0x800, 0x10000);
     if (!passed && ring->state == 1) pullHome(ring->home, o, m, 0x500);
 }
@@ -440,7 +428,7 @@ Behaviour* connectLaserPosts(const Vec* origin, const Spawn* place, const Vec* o
     Vec pos2 = positionOf(*origin2, place2);
     LaserPost* post2 = makeLaserPost(&pos2, &place2->angle, kindOf(place2).def);
     if (!post2) {
-        giveObjectBack(post->object);
+        removeObject(post->object);
         return nullptr;
     }
     post->partner = post2;
@@ -507,7 +495,7 @@ Object* makeLaserBeam(const Vec* from, const Vec* to, LaserPost* post) {
     post->model = &beamModel;
     Ptr<Object> beam = makeFixture(0, &middle, &straight, &beamModel);
     addToScene(beam);
-    setCanyonFlags(beam);
+    beam->flags |= EnemyObject;
     beam->colliders = takeCollider(beam, 0x1210, &beamModel.box);
     beam->colliders->damage = 0x147;
     return beam;
@@ -516,9 +504,9 @@ Object* makeLaserBeam(const Vec* from, const Vec* to, LaserPost* post) {
 void stepLaserPost(LaserPost* post) {
     Ptr<Object> o = post->object;
     if (isBehind(o)) {
-        finish(post->partner);
-        giveObjectBack(post->beam);
-        finish(post);
+        startDying(post->partner);
+        removeObject(post->beam);
+        startDying(post);
         return;
     }
     if (!(post->side & 1) || post->state != 0) return;
@@ -536,7 +524,7 @@ void stepLaserPost(LaserPost* post) {
 
     Ptr<Collider> c = beam->colliders;
     c->damage = 0x147;
-    if (c->flagBytes[2] & Touched) {
+    if (isTouched(c)) {
         c->damage = 0;
         if (objectMet(c)->behaviour.a == player.a) changeSpeed(0x11, 0x809, 0x1000, 0x2000, 0x10000);
     }
@@ -563,16 +551,16 @@ void stepSpider(Spider* spider) {
     Ptr<Object> o = spider->object;
     Ptr<Collider> c = o->colliders;
     bool dead = isBehind(o);
-    if (dead) finish(spider);
+    if (dead) startDying(spider);
     if (isDestroyed(c)) {
-        burstInCanyon(spider);
-        finish(spider);
+        explode(spider);
+        startDying(spider);
         dead = true;
     }
     if (dead || spider->state != 0 || !isPast(spider->time)) return;
     Gun* gun = &at<Gun>(spider->onLeft ? 0x7695e : 0x7698e);
     shotTrack = spider->track;
-    shootWith(spider, gun);
+    fire(spider, gun);
     shotTrack = nullptr;
     spider->time = now + gun->interval;
 }
@@ -608,7 +596,7 @@ Behaviour* makeStalactite(const Track* track, const Spawn* place) {
 
 static void showSparks(Behaviour* b, Collider* c) {
     for (i32 i = 0; i < 4; i++) attachedSparkFromHit(b);
-    c->flagBytes[2] &= ~Touched;
+    c->flags &= ~TouchedList;
 }
 
 void stepStalactite(Stalactite* s) {
@@ -618,10 +606,10 @@ void stepStalactite(Stalactite* s) {
     Ptr<Motion> m = o->motion;
     Ptr<Collider> c = o->colliders;
     if (isBehind(o)) {
-        finish(s);
+        startDying(s);
         return;
     }
-    if (!s->isRoot && (c->flagBytes[2] & Touched)) showSparks(s, c);
+    if (!s->isRoot && isTouched(c)) showSparks(s, c);
 
     switch (s->state) {
         case Hanging:
@@ -680,8 +668,8 @@ void stepSparkingObstacle(Behaviour* b) {
     Ptr<Object> o = b->object;
     Ptr<Collider> c = o->colliders;
     if (isBehind(o))
-        finish(b);
-    else if (c->flagBytes[2] & Touched)
+        startDying(b);
+    else if (isTouched(c))
         showSparks(b, c);
 }
 

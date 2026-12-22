@@ -26,23 +26,20 @@ constexpr u32 PieceObjectFlags = 0x900002;
 constexpr Fn DrawModel = address::drawAsModel, StepScenery = address::stepObstacle;
 constexpr u32 PieceName = 0x717d0, SpawnName = 0x717d8;
 
-// How close to the walls the ship may come.
-constexpr i32 SideRoom = 640, HeightRoom = 256;
 constexpr i32 NearestReach = 32000;
 
 ModelDef* modelOf(const Track* piece) { return reinterpret_cast<ModelDef*>(piece->shape.get()); }
 
 Behaviour* spawnScenery(Track* piece, Spawn* spawn, Ptr<Node>& list) {
     const SpawnKind& kind = kindOf(spawn);
-    Vec place{piece->pos.x + spawn->x, piece->pos.y + spawn->y, piece->pos.z + spawn->z};
+    Vec place = positionOf(piece->pos, spawn);
     Object* object = makeFixture(kind.flags & 2, &place, &spawn->angle, kind.def);
     link(&list, &object->node);
 
     Behaviour* behaviour = newBehaviour(StepScenery, u32(sizeof(Behaviour)), 0);
-    memcpy(behaviour->name, mem + SpawnName, 7);
-    behaviour->object = object;
-    object->behaviour = behaviour;
-    object->flags |= 0x5000;
+    setName(behaviour->name, SpawnName, 7);
+    connect(behaviour, object);
+    object->flags |= EnemyObject;
     link(&behaviours, &behaviour->node);
     return behaviour;
 }
@@ -78,7 +75,7 @@ bool loadBackdrop(Backdrop* backdrop) {
 void resetCanyonObjects() {
     Object* before = nullptr;
     for (Object& o : std::span(&shownPieces, ShownMax)) {
-        memcpy(o.name, mem + PieceName, sizeof o.name);
+        setName(o.name, PieceName, sizeof o.name);
         o.flags = PieceObjectFlags;
         o.draw = DrawModel;
         o.worldAngle = o.angle = {0, 0, 0};
@@ -143,9 +140,9 @@ Track* nearestPiece(Track*, const Vec* at, bool) {
     Track* nearest = nullptr;
     i32 shortest = 0x7fffffff;
     for (Track& piece : allPieces()) {
-        i32 x = piece.pos.x - at->x, y = piece.pos.y - at->y, z = piece.pos.z - at->z;
-        if ((z < 0 ? -z : z) >= NearestReach) continue;
-        i32 distance = squareRoot(x * x + y * y + z * z);
+        const Vec way = piece.pos - *at;
+        if (magnitude(way.z) >= NearestReach) continue;
+        i32 distance = squareRoot(dot(way, way));
         if (distance < shortest) {
             nearest = &piece;
             shortest = distance;
@@ -167,10 +164,12 @@ void enterCanyon(void* where, bool isPiece, Object* ship, Object* camera) {
     pilot->trackFlags = Player::NewTrack;
     follower->track = piece;
     follower->middle = follower->nextMiddle = place;
+    setRoom(*piece->shape);
+}
 
-    const TrackShape& shape = *piece->shape;
-    scenery->view->halfWidth = std::min(-shape.left, shape.right) - SideRoom;
-    scenery->view->halfHeight = std::min(-shape.top, shape.bottom) - HeightRoom;
+void setRoom(const TrackShape& shape) {
+    scenery->view->halfWidth = std::min(-shape.left, shape.right) - 640;
+    scenery->view->halfHeight = std::min(-shape.top, shape.bottom) - 256;
 }
 
 // ---- What waits in the canyon ----

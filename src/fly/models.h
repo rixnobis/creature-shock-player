@@ -46,8 +46,6 @@ struct DrawList {
 enum DrawLayer { ModelLayer, SpriteLayer, DistantLayer, OverlayLayer };
 
 
-constexpr i32 Degree = 0xb6;  // angles have 16 bits a turn
-
 FLY_VAR(Ptr<ModelDef>, canyonModels, 0x75660);  // 37 of them
 FLY_VAR(Ptr<ModelDef>, otherModels, 0x756f4);   // 37 too
 FLY_VAR(Ptr<ModelDef>, canyonModels2, 0x87bf8);  // the same canyon models again

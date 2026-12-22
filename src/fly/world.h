@@ -53,6 +53,24 @@ T* nextOf(T* t) {
     return as<T>(t->node.next);
 }
 
+// The names of objects and behaviours are texts in the program. This copies the first `length` bytes of one. A name has
+// room for eight; the ninth of one that is longer lands in the field behind it, as it did in the original.
+inline void setName(char* name, u32 text, u32 length) { memcpy(mem + addressOf(name), mem + text, length); }
+// Copies the whole text and the 0 at its end.
+inline void copyName(char* name, u32 text) {
+    const u8* from = mem + text;
+    while ((*name++ = char(*from++))) {
+    }
+}
+
+// Links a behaviour and the object it drives.
+inline void connect(Behaviour* b, Object* o) {
+    b->object = o;
+    o->behaviour = b;
+}
+
+constexpr i32 Degree = 0xb6;  // angles have 16 bits a turn
+
 // A place to fly to.
 struct Target {
     union {
@@ -101,6 +119,7 @@ enum ObjectFlag : u32 {
     Invisible = 4,
     TooNear = 0x10,
     TooFar = 0x20,
+    EnemyObject = 0x5000,  // what most enemies have: the second list of colliders, and the second group for hits
     OutSideways = 0xc0,
     OutUpOrDown = 0x300,
     OutOfView = 0x3f0,
@@ -171,6 +190,11 @@ struct SpawnKind {
 static_assert(sizeof(SpawnKind) == 16);
 FLY_VAR(SpawnKind, spawnKinds, 0x79ba4);  // by Spawn::kind
 inline const SpawnKind& kindOf(const Spawn* spawn) { return (&spawnKinds)[spawn->kind]; }
+inline Vec positionOf(const Vec& piece, const Spawn* spawn) { return piece + Vec{spawn->x, spawn->y, spawn->z}; }
+
+// The two lowest bits of Track::flags. The canyon parts at one kind of piece and comes together again at the other.
+inline bool isFork(const Track* t) { return (t->flags & 3) == 1; }
+inline bool isJoin(const Track* t) { return (t->flags & 3) == 3; }
 
 #pragma pack(push, 1)
 struct Asset {  // in lists of what a mission or a wave needs from disk. The first entry of a list says nothing

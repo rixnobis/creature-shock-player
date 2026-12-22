@@ -1,18 +1,14 @@
 // The second mission's enemies that travel: the train, the cargo ships and the drones.
 #include "foes2.h"
 
-namespace fly {
+#include "foes_tools.h"
 
-using namespace foetools;
+namespace fly {
 
 namespace {
 
 FLY_VAR(ConvoyDef, trainDef, 0xe1f4c);
 FLY_VAR(ConvoyDef, cargoDef, 0xe1f8c);
-
-// Track::flags, bits 0 and 1
-enum TrackKind { Fork = 1, Join = 3 };
-u32 kindOf(const Track* t) { return t->flags & 3; }
 
 // Without a waypoint this reads the place from address 0, as the original does.
 void setCourse(Course* c, const Waypoint* way) { setTarget(&c->goal, &at<Waypoint>(addressOf(way)).pos); }
@@ -50,7 +46,7 @@ Behaviour* makeTrain(Track* track) {
 }
 
 Behaviour* makeCargoShips(Track* track, const Spawn* place) {
-    Vec pos = track->pos + Vec{place->x, place->y, place->z};
+    Vec pos = positionOf(track->pos, place);
     ConvoyDef& d = cargoDef;
     d.kind = 1;
     d.flags = 4;
@@ -70,10 +66,10 @@ ConvoyCar* makeConvoyCar(const Vec* pos, const ShortAngle* angle, ConvoyDef* def
     if (!o) return nullptr;
     ConvoyCar* car = static_cast<ConvoyCar*>(newBehaviour(address::stepConvoyCar, u32(sizeof(ConvoyCar)), 0));
     if (!car) {
-        giveObjectBack(o);
+        removeObject(o);
         return nullptr;
     }
-    o->flags |= 0x5000;
+    o->flags |= EnemyObject;
     if (def->kind == 0) o->flags |= 0x40000000;
     if (!(def->flags & 1) || !ahead) {
         Ptr<Motion> m = giveMotion(o, 0x1ea);
@@ -124,7 +120,7 @@ ConvoyCar* makeConvoy(const Vec* pos, const ShortAngle* angle, ConvoyDef* def, T
     first->track = track;
     Local<Vec> direction;
     *direction = {0, 0, 0x7fff};
-    turnBy(direction.get(), direction.get(), matrixOf(first->object));
+    turn(direction.get(), direction.get(), matrixOf(first->object));
     first->direction = *direction;
 
     Vec next = *pos + scaled(*direction, -def->first.length);
@@ -135,7 +131,7 @@ ConvoyCar* makeConvoy(const Vec* pos, const ShortAngle* angle, ConvoyDef* def, T
         ahead->carsBehind = n;
         ahead->length = def->other.length;
         last = makeConvoyCar(&next, angle, def, ahead);
-        next = next + step;
+        next += step;
         if (!last) break;
         ahead->link.behind = &last->link;
         last->link.ahead = &ahead->link;
@@ -165,18 +161,18 @@ static void setCarSpeed(ConvoyCar* car, Motion* m) {
 
 static void burstCar(ConvoyCar* car) {
     uncouple(car);
-    burstInCanyon(car);
-    finish(car);
+    explode(car);
+    startDying(car);
 }
 
 // The car hangs behind the one ahead and turns after it.
 static void follow(ConvoyCar* car, const ConvoyCar* ahead, Object* o, Motion* m) {
     Ptr<Object> front = ahead->object;
-    Local<Matrix> turn;
-    makeRotation(front->worldAngle.z, front->worldAngle.x, front->worldAngle.y, turn.get());
+    Local<Matrix> rotation;
+    matrixFromAngles(front->worldAngle.z, front->worldAngle.x, front->worldAngle.y, rotation.get());
     Local<Vec> direction;
     *direction = {0, 0, 0x7fff};
-    turnBy(direction.get(), direction.get(), turn.get());
+    turn(direction.get(), direction.get(), rotation.get());
     o->pos = front->world + scaled(*direction, -ahead->length);
     m->ownSpeed.z = 0;
     car->speed = ahead->speed;
@@ -193,12 +189,12 @@ void stepConvoyCar(ConvoyCar* car) {
     Ptr<Collider> c = o->colliders;
     bool dead = isBehind(o);
     if (dead) {
-        if (car->wallCollider) freeCollider(&car->wallCollider);
+        if (car->wallCollider) dropCollider(&car->wallCollider);
         uncouple(car);
-        finish(car);
+        startDying(car);
     }
     if (c && isDestroyed(c)) {
-        if (car->wallCollider) freeCollider(&car->wallCollider);
+        if (car->wallCollider) dropCollider(&car->wallCollider);
         burstCar(car);
         dead = true;
     }
@@ -218,7 +214,7 @@ void stepConvoyCar(ConvoyCar* car) {
             break;
         case ConvoyCar::FirstShip:
             if (hitWall) {
-                freeCollider(&car->wallCollider);
+                dropCollider(&car->wallCollider);
                 burstCar(car);
                 break;
             }
@@ -241,7 +237,7 @@ void stepConvoyCar(ConvoyCar* car) {
                 if (ahead)
                     car->wallCollider->flagBytes[2] &= 0xe;
                 else {
-                    freeCollider(&car->wallCollider);
+                    dropCollider(&car->wallCollider);
                     burstCar(car);
                 }
             }
@@ -287,8 +283,8 @@ Behaviour* makeDrone(Track* track, Behaviour* follower) {
     Vec pos = track->pos + Vec{0, -0xf00, 0x1900};
     Ptr<Object> o = makeFixture(2, &pos, &straight, mem + 0x85978);
     addToScene(o);
-    o->flags |= 0x5000;
-    Drone* drone = newFoe<Drone>(address::stepDrone, 0x7176f);
+    o->flags |= EnemyObject;
+    Drone* drone = namedBehaviour<Drone>(address::stepDrone, 0x7176f);
     startDrone(drone, o, follower);
     Ptr<Motion> m = giveMotion(o, 0x1ea);
     m->ownSpeed.z = 0x2800;
@@ -301,15 +297,15 @@ Behaviour* makeDecoyDrone(Track* track, const Spawn* place) {
     // The place is not used: it starts at the origin of the piece of canyon
     Ptr<Object> o = makeFixture(2, &track->pos, &place->angle, mem + 0x85af4);
     addToScene(o);
-    o->flags |= 0x5000;
-    Drone* drone = newFoe<Drone>(address::stepDrone, 0x71775);
+    o->flags |= EnemyObject;
+    Drone* drone = namedBehaviour<Drone>(address::stepDrone, 0x71775);
     startDrone(drone, o, player);
     giveMotion(o, 0x1ea)->ownSpeed.z = 0;
     drone->ownsRoute = 1;
 
     auto* route = static_cast<RouteStep*>(allocateClear(3 * sizeof(RouteStep)));
     Ptr<Track> t = track;
-    while (kindOf(t) != Fork) t = t->next[0];
+    while (!isFork(t)) t = t->next[0];
     const RouteStep* right = &mainRoute;
     for (i32 n = MainRouteLength; t.a != right->to.a && n > 0; n--) right++;
     route[0].to = t;
@@ -320,7 +316,7 @@ Behaviour* makeDecoyDrone(Track* track, const Spawn* place) {
         route[0].flags = 5;
         t = t->next[0];
     }
-    while (kindOf(t) != Join) t = t->next[0];
+    while (!isJoin(t)) t = t->next[0];
     route[1] = {0, t};
     route[2] = {0x10, t};
     startRoute(drone, track, route, 0, 3);
@@ -333,14 +329,14 @@ void stepDrone(Drone* drone) {
     Ptr<Behaviour> follower = drone->follower;
     auto burstDrone = [&] {
         explosionAt(&o->world, radiusOf(o) * 2);
-        finish(drone);
+        startDying(drone);
     };
 
     // Stays 0x3c00 ahead of the ship, at half to one and a half of its speed
     i32 late = 0x3c00 - (o->world.z - follower->object->world.z);
-    m->accel.z = limit((late << 7) / 0x80, -0xc80, 0xc80);
+    m->accel.z = clamp((late << 7) / 0x80, -0xc80, 0xc80);
     i32 speed = at<i32>(follower.a + 0x70);
-    m->ownSpeed.z = limit(m->ownSpeed.z, (speed << 12) / 0x2000, speed * 0x3000 / 0x2000);
+    m->ownSpeed.z = clamp(m->ownSpeed.z, (speed << 12) / 0x2000, speed * 0x3000 / 0x2000);
 
     if (!drone->route) {
         m->ownSpeed.z = 0;
@@ -390,9 +386,9 @@ Waypoint* layWaypoints(Ptr<Track>* track, const RouteStep* step, Ptr<Waypoint>* 
     Ptr<Track> t = *track;
     Ptr<Track> end = !(step->flags & 1) ? step->to : left ? step->to->next[0] : step->to->next[1];
     Waypoint* last = nullptr;
-    while (t.a != end.a && kindOf(t) != Join) {
-        t = kindOf(t) == Fork && !left ? t->next[1] : t->next[0];
-        bool right = kindOf(t) == Fork && !left;
+    while (t.a != end.a && !isJoin(t)) {
+        t = isFork(t) && !left ? t->next[1] : t->next[0];
+        bool right = isFork(t) && !left;
         const Path& path = (&at<Path>(right ? PathsRight : Paths))[t->flagBytes[2]];
         const Vec* points = path.points ? path.points.get() : &middle;
         i32 count = path.points ? path.count : 1;
@@ -409,7 +405,7 @@ Waypoint* layCargoWaypoints(const Ptr<Track>* track, const Vec* from, Ptr<Waypoi
     Vec pos = *from;
     Waypoint* last = nullptr;
     *way = nullptr;
-    for (i32 n = 0; kindOf(t) != Fork && n < MostPieces; n++) {
+    for (i32 n = 0; !isFork(t) && n < MostPieces; n++) {
         t = t->next[0];
         if (!t) break;
         i32 x = t->pos.x + (t->flags & 0x40 ? randomBelow(0xc00) - 0x600 : randomBelow(0x2d00) - 0x1680);
@@ -426,14 +422,14 @@ Waypoint* layCargoWaypoints(const Ptr<Track>* track, const Vec* from, Ptr<Waypoi
 u8 steerDrone(Object* o, Course* course, i32*) {
     Vec way = course->goal.at - o->world;
     i32 flat = way.x * way.x + way.z * way.z;
-    i32 yaw = angleOf(way.x, way.z);
-    i32 pitch = angleOf(-way.y, rootOf(flat));
-    i32 distance = rootOf(way.y * way.y + flat);
+    i32 yaw = arcTangent(way.x, way.z);
+    i32 pitch = arcTangent(-way.y, squareRoot(flat));
+    i32 distance = squareRoot(way.y * way.y + flat);
     i32 shift = frameTime < 0 ? 2 : 3;
     o->angle.y += ((yaw - o->angle.y) << shift) >> 4;
     o->angle.x += ((pitch - o->angle.x) << shift) >> 4;
     o->angle.z += (o->angle.y / 2 - o->angle.z) >> 4;  // leans into the curve
-    o->angle = {i16(o->angle.x), i16(o->angle.y), limit(i16(o->angle.z), -0x2000, 0x2000)};
+    o->angle = {i16(o->angle.x), i16(o->angle.y), clamp(i16(o->angle.z), -0x2000, 0x2000)};
 
     if (distance < 0x280 || way.z <= 0)
         course->goal.flags |= 2;

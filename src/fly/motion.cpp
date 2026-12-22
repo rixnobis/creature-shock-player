@@ -17,20 +17,8 @@ constexpr Fn StartSprite = address::startAnimation, StartModel = address::startM
 constexpr Fn DrawModel = address::drawAsModel, DrawSprite = address::drawAsSprite;
 constexpr Fn Die = address::die, WaitForEnd = address::waitForEnd, DriftOutOfView = address::driftOutOfView, OnShowStep = address::onShow;
 
-i32 absolute(i32 v) { return v < 0 ? -v : v; }
-
 // v, but no further from 0 than `most`.
 i32 limit(i32 v, i32 most) { return v < 0 ? std::max(v, -most) : std::min(v, most); }
-
-i32 sum3squares(const Vec& v) { return v.x * v.x + v.y * v.y + v.z * v.z; }
-
-void add(Vec& a, const Vec& b) {
-    a.x += b.x;
-    a.y += b.y;
-    a.z += b.z;
-}
-
-Vec minus(const Vec& a, const Vec& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 
 // The part of v that belongs to this frame.
 Vec inFrame(const Vec& v, int shift) {
@@ -42,12 +30,6 @@ void approach(i32& v, i32 goal, i32 step) {
         v = std::min(v + step, goal);
     else
         v = std::max(v - step, goal);
-}
-
-// Names are constants of the program.
-template <class T>
-void setName(T* owner, u32 name, u32 length) {
-    memcpy(mem + addressOf(owner->name), mem + name, length);
 }
 
 }  // namespace
@@ -92,7 +74,7 @@ Camera* followWithCamera(Behaviour* leader, Fn step) { return makeCamera(leader,
 
 Camera* makeCamera(Behaviour* leader, i32 distance, Fn step) {
     Camera* c = static_cast<Camera*>(newBehaviour(step, sizeof(Camera), 0));
-    setName(c, 0x71640, 7);
+    setName(c->name, 0x71640, 7);
     c->distance = distance;
     c->followed = leader->object;
     if (c->followed) {
@@ -136,13 +118,13 @@ void flyCameraByControls(Camera* c) {
     if (controlBits & 0x80) move.z = frameTime * 0x3e80;
     if (controlBits & 0x100) move.z = frameTime * -0x3e80;
     turn(&move, &cameraStep, &cameraMatrix);
-    add(c->object->world, cameraStep);
+    c->object->world += cameraStep;
 }
 
 namespace {
 
 // How fast to go sideways to be there when the ship, `ahead` away, is too. The original divides by 0 when it is there.
-i32 speedToMeet(i32 way, i32 speed, i32 ahead) { return ahead ? absolute(way * speed / ahead) : 0; }
+i32 speedToMeet(i32 way, i32 speed, i32 ahead) { return ahead ? magnitude(way * speed / ahead) : 0; }
 
 }  // namespace
 
@@ -154,7 +136,7 @@ void followInCanyon(Camera* c) {
     self->world.z = ship.z - c->distance;
     c->middle.z = self->world.z;
 
-    const Vec way = minus(c->nextMiddle, c->middle);
+    const Vec way = c->nextMiddle - c->middle;
     i32 sideways = 0, upwards = 0;
     if (shipSpeed > 0) {
         if (!(c->turning & 1)) {
@@ -166,8 +148,8 @@ void followInCanyon(Camera* c) {
         upwards = c->upwards;
     } else if (shipSpeed < 0) {
         if (way.z > 0) {
-            sideways = absolute(shipSpeed) >> 4;
-            upwards = absolute(shipSpeed) >> 3;
+            sideways = magnitude(shipSpeed) >> 4;
+            upwards = magnitude(shipSpeed) >> 3;
         } else {
             sideways = speedToMeet(way.x, shipSpeed * 8, way.z);
             upwards = speedToMeet(way.y, shipSpeed * 8, way.z);
@@ -229,9 +211,9 @@ void accelerate(Object* o, Motion* m, u32 flags) {
         if (flags & Falls) {
             Vec down;
             turnBack(&gravity, &down, matrix);
-            add(m->ownSpeed, inFrame(down, 14));
+            m->ownSpeed += inFrame(down, 14);
         }
-        if (flags & Accelerates) add(m->ownSpeed, push);
+        if (flags & Accelerates) m->ownSpeed += push;
         turnShifted(&m->ownSpeed, &m->speed, matrix, 3);
         if (onTime) {
             matrixChanged(o);
@@ -240,7 +222,7 @@ void accelerate(Object* o, Motion* m, u32 flags) {
     } else {
         // Only z of the gravity counts here.
         if (flags & Falls) m->speed.z += gravity.z * frameTime >> 14;
-        if (flags & Accelerates) add(m->speed, push);
+        if (flags & Accelerates) m->speed += push;
     }
     if (onTime)
         m->step = {frameTime * (m->speed.x >> 3) >> 12, frameTime * (m->speed.y >> 3) >> 12,
@@ -251,8 +233,8 @@ void accelerate(Object* o, Motion* m, u32 flags) {
 
 void turn(Object* o, Motion* m, u32 flags) {
     const bool onTime = flags & OnTime;
-    if (flags & TurnAccelerates) add(m->turn, onTime ? inFrame(m->turnAccel, 15) : m->turnAccel);
-    add(o->angle, onTime ? inFrame(m->turn, 15) : m->turn);
+    if (flags & TurnAccelerates) m->turn += onTime ? inFrame(m->turnAccel, 15) : m->turnAccel;
+    o->angle += onTime ? inFrame(m->turn, 15) : m->turn;
     o->angle = {i16(o->angle.x), i16(o->angle.y), i16(o->angle.z)};
     matrixChanged(o);
 }
@@ -275,7 +257,7 @@ void moveObject(Object* o, Motion* m) {
     if (moves && (flags & Turns)) turn(o, m, flags);
 
     if (!o->parent && (flags & WithShip)) m->step.z += shipSpeed * frameTime >> 15;
-    add(o->pos, m->step);
+    o->pos += m->step;
     placeInWorld(o);
 
     if ((flags & (Animates | AnimatesOnce)) && stepObjectAnimation(o) == 1) m->flags |= AnimationEnded;
@@ -292,7 +274,7 @@ void placeInWorld(Object* o) {
     Vec offset;
     turn(&o->pos, &offset, worldMatrix(parent));
     o->world = parent->world;
-    add(o->world, offset);
+    o->world += offset;
     const Matrix* m = worldMatrix(o);
     o->worldAngle.x = -arcSine(m->m[1][2]);
     o->worldAngle.y = arcTangent(m->m[0][2], m->m[2][2]);
@@ -350,7 +332,7 @@ void doNothing(Behaviour*) {}
 // still look at them in this frame.
 Behaviour* startDying(Behaviour* b) {
     for (Behaviour* child = b->children; child; child = nextOf(child)) startDying(child);
-    setName(b, 0x71648, 6);
+    setName(b->name, 0x71648, 6);
     b->flags |= 1;
     if (Object* o = b->object) {
         o->flags |= Gone | Invisible;
@@ -368,11 +350,8 @@ void die(Behaviour* b) {
 
 Behaviour* removeAfter(Object* o, i32 time) {
     Behaviour* b = newBehaviour(WaitForEnd, sizeof(Behaviour), 0);
-    setName(b, 0x7164e, 8);
-    if (o) {
-        b->object = o;
-        o->behaviour = b;
-    }
+    setName(b->name, 0x7164e, 8);
+    if (o) connect(b, o);
     b->time = now + time;
     return b;
 }
@@ -386,15 +365,14 @@ void waitForEnd(Behaviour* b) {
 
 Behaviour* drift(Object* o) {
     Behaviour* b = newBehaviour(DriftOutOfView, sizeof(Behaviour), 0);
-    setName(b, 0x71656, 7);
-    b->object = o;
-    o->behaviour = b;
+    setName(b->name, 0x71656, 7);
+    connect(b, o);
     return b;
 }
 
 // The name is one byte too long: its end falls on the first byte of the behaviour's own data.
 Behaviour* startDrifting(Behaviour* b) {
-    setName(b, 0x7165e, 9);
+    setName(b->name, 0x7165e, 9);
     b->step = DriftOutOfView;
     return b;
 }
@@ -420,11 +398,11 @@ struct Aim {
 };
 
 Aim aimAt(const Object* o, const Target* t) {
-    const Vec d = minus(t->at, o->world);
+    const Vec d = t->at - o->world;
     Aim a;
     a.yaw = arcTangent(d.x, d.z);
     a.pitch = arcTangent(-d.y, squareRoot(d.x * d.x + d.z * d.z));
-    a.distance = squareRoot(sum3squares(d));
+    a.distance = squareRoot(dot(d, d));
     return a;
 }
 
@@ -455,7 +433,7 @@ i32 shifted(i32 angle, i32 shift) { return angle << (shift & 31); }
 
 // The roll for a turn: the more the nose points up or down the less, none from 45 degrees on.
 i32 rollFor(const Object* o, const Steering* s, i32 yaw) {
-    i32 most = 0x4000 - 2 * absolute(o->worldAngle.x);
+    i32 most = 0x4000 - 2 * magnitude(o->worldAngle.x);
     if (most <= 0) return 0;
     most = std::min(o->motion->ownSpeed.z * s->maxRoll >> 8, most);
     return limit(yaw * s->rollForYaw >> 8, most);
@@ -486,19 +464,19 @@ u8 steerTo(Object* o, Target* t, Steering* s) {
     else if ((wanted ^ byRoll) < 0)
         turn = 0;  // still leans to the other side
     else
-        turn = limit(wanted, absolute(byRoll));
+        turn = limit(wanted, magnitude(byRoll));
     return watchDistance(t, a.distance);
 }
 
 // Rolls until the target is straight above or below, and pulls the nose to it.
 u8 rollTo(Object* o, Target* t, Steering* s) {
     Motion* m = o->motion;
-    Vec d = minus(t->at, o->world);
+    Vec d = t->at - o->world;
     objectMatrix = worldMatrix(o);
     turnBack(&d, &d, objectMatrix.get());
     i32 roll = arcTangent(d.x, -d.y);
     const i32 pitch = arcTangent(-d.y, squareRoot(d.x * d.x + d.z * d.z));
-    const i32 distance = squareRoot(sum3squares(d));
+    const i32 distance = squareRoot(dot(d, d));
     if (roll < -0x4000)
         roll += 0x8000;
     else if (roll > 0x4000)
@@ -527,8 +505,7 @@ u8 turnTo(Object* o, Target* t, Steering* s) {
 
 // Turns without leaning. True when the direction is reached, to a degree.
 u8 turnTowards(Object* o, i16 yaw, i16 pitch, Steering* s) {
-    constexpr i32 Degree = 0x10000 / 360;
-    if (absolute(o->worldAngle.x - pitch) < Degree && absolute(o->worldAngle.y - yaw) < Degree) return 1;
+    if (magnitude(o->worldAngle.x - pitch) < Degree && magnitude(o->worldAngle.y - yaw) < Degree) return 1;
     Motion* m = o->motion;
     const i32 missing = yawMissing(o, limitYaw(o, yaw, s->maxYaw, 1));
     m->turn.x = limit(shifted(limit(pitch, s->maxPitch) - o->worldAngle.x, s->pitchShift), s->pitchSpeed);
@@ -554,9 +531,8 @@ Behaviour* showNew(Object* o, Fn start, Fn draw) {
 
 Behaviour* show(Object* o) {
     Behaviour* b = newBehaviour(OnShowStep, sizeof(Behaviour), 0);
-    setName(b, 0x71667, 8);
-    b->object = o;
-    o->behaviour = b;
+    setName(b->name, 0x71667, 8);
+    connect(b, o);
     o->flags |= OnShow;
     o->pos = camera;
     o->pos.z += o->size + 0x1900;
@@ -567,11 +543,11 @@ Behaviour* show(Object* o) {
 }
 
 Behaviour* startShowing(Behaviour* b) {
-    setName(b, 0x71667, 8);
+    setName(b->name, 0x71667, 8);
     if (Object* o = b->object) {
         o->flags |= OnShow;
         o->pos = camera;
-        add(o->pos, showOffset);
+        o->pos += showOffset;
         dropCollider(&o->colliders);
         giveMotion(o, ShowMotion);
     }
@@ -582,7 +558,7 @@ Behaviour* startShowing(Behaviour* b) {
 
 Behaviour* showModel(ModelDef* model, u32 flags) {
     Object* o = newObject();
-    setName(o, 0x71667, 8);
+    setName(o->name, 0x71667, 8);
     o->flags = flags;
     o->anim.model = model;
     return showNew(o, StartModel, DrawModel);
@@ -590,7 +566,7 @@ Behaviour* showModel(ModelDef* model, u32 flags) {
 
 Behaviour* showSprite(SpriteDef* sprite, u32 flags) {
     Object* o = newObject();
-    setName(o, 0x71667, 8);
+    setName(o->name, 0x71667, 8);
     o->flags = flags;
     o->anim.def = sprite;
     return showNew(o, StartSprite, DrawSprite);
@@ -600,7 +576,7 @@ void onShow(Behaviour*) {}
 
 void putNear(Object* o, Object* origin, Vec* offset) {
     o->pos = *offset;
-    if (origin) add(o->pos, origin->world);
+    if (origin) o->pos += origin->world;
 }
 
 // ---- Objects, and what is in view ----
@@ -631,9 +607,9 @@ bool isInView(Object* o, Vec* at) {
         out = TooNear;
     else if (at->z - radius > view.farthest)
         out = TooFar;
-    else if (absolute(at->x) - radius >= view.seenWidth)
+    else if (magnitude(at->x) - radius >= view.seenWidth)
         out = OutSideways;
-    else if (absolute(at->y) - radius >= view.seenHeight)
+    else if (magnitude(at->y) - radius >= view.seenHeight)
         out = OutUpOrDown;
     o->flags = (o->flags & ~OutOfView) | out;
     return !out;
@@ -652,7 +628,7 @@ void sightObjects(Object* first) {
             else
                 o->flags &= ~WasOutOfView;
             if (cameraLevel)
-                at = minus(o->world, camera);
+                at = o->world - camera;
             else
                 toCamera(o, &at);
             seen = isInView(o, &at);
@@ -718,7 +694,7 @@ void turnQuad(Mesh* mesh, Quad* q) {
     if (q->flags & 0x10) return;
 
     Vec up{0, -0x7fff, 0};
-    if (absolute((q->normal.x * up.x + q->normal.y * up.y + q->normal.z * up.z) >> 15) > 0x7ba2) up = {0, 0, 0x7fff};
+    if (magnitude(dot(q->normal, up) >> 15) > 0x7ba2) up = {0, 0, 0x7fff};
 
     u32 corner[4];
     for (int i = 0; i < 4; i++) corner[i] = (q->screen[i].a - ScreenCorners) / sizeof(Vec);

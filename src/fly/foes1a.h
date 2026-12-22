@@ -1,11 +1,8 @@
 // The records of the first mission's simpler enemies and of its fishermen.
 #pragma once
-#include "hits.h"
-#include "pilot.h"
+#include "world.h"
 
 namespace fly {
-
-using Gun = Weapon;
 
 
 struct Asteroid : Behaviour {
@@ -74,11 +71,5 @@ struct Strand : Behaviour {  // stretched between two men, a child of the one at
 };
 static_assert(sizeof(Strand) == 0x44);
 
-// What behaviours tell each other: bits of Behaviour::flags. The receiver clears them.
-enum Signal : u32 {
-    Go = 0x100,          // a manta's gun: drop; a manta: turn away; a net: arrange the men; a man or strand: begin
-    Leave = 0x200,       // a manta's gun: its manta is gone; a strand: let go; a man: a strand has arrived
-    StrandTorn = 0x400,  // a man: one of his strands has been shot or stretched too far
-};
 
 }  // namespace fly

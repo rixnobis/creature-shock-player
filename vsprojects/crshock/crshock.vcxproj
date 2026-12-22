@@ -24,9 +24,9 @@
     <ClInclude Include="..\..\src\flight.h" />
     <ClInclude Include="..\..\src\fly\autopilot.h" />
     <ClInclude Include="..\..\src\fly\foes1a.h" />
-    <ClInclude Include="..\..\src\fly\foes1a_tools.h" />
     <ClInclude Include="..\..\src\fly\foes1b.h" />
     <ClInclude Include="..\..\src\fly\foes2.h" />
+    <ClInclude Include="..\..\src\fly\foes_tools.h" />
     <ClInclude Include="..\..\src\fly\functions.h" />
     <ClInclude Include="..\..\src\fly\hits.h" />
     <ClInclude Include="..\..\src\fly\machine.h" />

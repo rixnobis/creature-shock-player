@@ -13,8 +13,6 @@ constexpr Fn StepWeapons = address::stepWeapons;
 constexpr Fn DrawTurnedSprite = address::drawShip;
 
 constexpr i32 NormalSpeed = 0x2000;
-constexpr i32 FullShield = 0x2000;
-constexpr u32 LastTrack = 0x8a8bc;
 
 FLY_VAR(const Vec, startPosition, 0x2fed8);
 FLY_VAR(i32, shipBox, 0xb1878);
@@ -34,18 +32,6 @@ i32 perFrame(i32 perSecond) { return (perSecond * frameTime) >> 15; }
 // The most recent push of a hit.
 Vec& blow(Collider* c) { return *reinterpret_cast<Vec*>(&c->unknown24[1]); }
 
-void add(Vec& a, const Vec& b) {
-    a.x += b.x;
-    a.y += b.y;
-    a.z += b.z;
-}
-
-void subtract(Vec& a, const Vec& b) {
-    a.x -= b.x;
-    a.y -= b.y;
-    a.z -= b.z;
-}
-
 // Above normal speed the ship turns only a quarter as much faster.
 i32 steeringSpeed(i32 speed) {
     return speed > NormalSpeed ? (speed - NormalSpeed) / 4 + NormalSpeed : speed;
@@ -62,8 +48,7 @@ Player* makePlayerAt(const Vec* pos, SpriteDef* sprite, u32* input, ShipSteering
 
     Object* o = newObject();
     copyName(o->name, 0x71688);
-    p->object = o;
-    o->behaviour = p;
+    connect(p, o);
     o->flags = 0x4000;
     o->anim.def = sprite;
     startAnimation(&o->anim);
@@ -132,27 +117,21 @@ void stepPlayer(Player* p) {
 
 namespace {
 
-// The ship may go as far as the nearer of two opposite walls, less a margin.
-void setRoom(const TrackShape* s) {
-    scenery->view->halfWidth = std::min(-s->left, s->right) - 0x280;
-    scenery->view->halfHeight = std::min(-s->top, s->bottom) - 0x100;
-}
-
 // Sends the camera to the near end of a piece of the canyon.
 void headFor(const Track* t) {
     theCamera->nextMiddle = {t->pos.x, t->pos.y, t->pos.z + t->shape->from};
     theCamera->turning &= ~1;
-    setRoom(t->shape);
+    setRoom(*t->shape);
 }
 
 void enterTrack(Player* p) {
     Track* t = p->track;
-    if ((t->flags & 3) == 1) {  // a fork: keep to its middle until the ship has chosen
+    if (isFork(t)) {  // keep to its middle until the ship has chosen
         p->trackFlags = Player::AtFork;
         theCamera->turning |= 1;
         theCamera->sideways = theCamera->upwards = 0;
         theCamera->nextMiddle = t->pos;
-        setRoom(t->shape);
+        setRoom(*t->shape);
         return;
     }
 
@@ -284,9 +263,9 @@ void drive(i32*, Object* o) {
     const ShipSteering* s = p->controls->steering;
 
     // Without engine and wind there remains what hits have given the ship. That is slowed down.
-    subtract(m->speed, p->drive);
-    subtract(m->speed, p->wind);
-    if (m->speed.x * m->speed.x + m->speed.y * m->speed.y + m->speed.z * m->speed.z < 0x64000) {
+    m->speed -= p->drive;
+    m->speed -= p->wind;
+    if (dot(m->speed, m->speed) < 0x64000) {
         m->speed = {0, 0, 0};
         m->accel = {0, 0, 0};
     } else {
@@ -295,7 +274,7 @@ void drive(i32*, Object* o) {
     }
     if (hull->flagBytes[2] & 2) {
         Vec& b = blow(hull);
-        subtract(m->accel, {(b.x * 20) >> 1, (b.y * 20) >> 1, (b.z * 20) >> 1});
+        m->accel -= Vec{(b.x * 20) >> 1, (b.y * 20) >> 1, (b.z * 20) >> 1};
         hull->flagBytes[2] &= 0xfc;
         b = {0, 0, 0};
     }
@@ -318,9 +297,9 @@ void drive(i32*, Object* o) {
 
     if (stage == 1) {
         blowWind(o, &p->wind);
-        add(m->speed, p->wind);
+        m->speed += p->wind;
     }
-    add(m->speed, p->drive);
+    m->speed += p->drive;
     p->forwardSpeed = forward;
 }
 

@@ -1,6 +1,6 @@
 // The records of the second mission's enemies.
 #pragma once
-#include "foes1b.h"
+#include "world.h"
 
 namespace fly {
 
