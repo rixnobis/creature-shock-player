@@ -83,6 +83,14 @@ class Scene {
     }
     void shoot(int x, int y, int z);
     void explode(int x, int y, int z, bool green, float scale);
+    // For the enemies that just burst when they have had enough.
+    void takeHit(Enemy& e) {
+        if (!hit(e)) return;
+        level_.monsterShown--;
+        if (--e.health != 0) return;
+        explode(e.x, e.y, e.z, false, 1);
+        remove(e);
+    }
     void hurt(int damage) { level_.hurt(damage, shield_); }
     int random() { return host_.random(); }
 
@@ -732,13 +740,7 @@ class Pipes : public Scene {
                     start(e, BEND[way & 3][path(p.next).way]);
                 }
             }
-            if (hit(e)) {
-                level_.monsterShown--;
-                if (--e.health == 0) {
-                    explode(e.x, e.y, e.z, false, 1);
-                    remove(e);
-                }
-            }
+            takeHit(e);
         }
         done_ = left_ == 0;
     }
@@ -871,13 +873,7 @@ class Pods : public Scene {
             if (e.anim == Near) e.z -= 20;
             if (e.anim == Far) e.z += 20;
             if (e.anim == Fire && e.frame == 12) shoot(e.x, e.y, e.z);
-            if (hit(e)) {
-                level_.monsterShown--;
-                if (--e.health == 0) {
-                    explode(e.x, e.y, e.z, false, 1);
-                    remove(e);
-                }
-            }
+            takeHit(e);
         }
         done_ = left_ == 0;
     }
@@ -935,13 +931,7 @@ class Eyes : public Scene {
             if (e.anim == RightB) e.x += program_.at(SLIDE, 29 - e.frame);
             if (e.anim == ComeA || e.anim == ComeB) e.z -= 60;
             if (e.anim == Hover && (e.frame == 5 || e.frame == 20)) shoot(e.x, e.y, e.z);
-            if (hit(e)) {
-                level_.monsterShown--;
-                if (--e.health == 0) {
-                    explode(e.x, e.y, e.z, false, 1);
-                    remove(e);
-                }
-            }
+            takeHit(e);
         }
         done_ = left_ == 0;
     }

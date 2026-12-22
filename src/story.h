@@ -52,6 +52,8 @@ class Story {
 
     bool openScreen(const std::string& picture, Image& back, Palette& pal);
     void closeScreen(const Palette& pal);
+    void menu(const std::string& picture, const std::function<bool(const Mouse&)>& click,
+              const std::function<void()>& text);
     void loadText();
     void write(bool big, int x, int y, const std::string& s);
     const std::string& line(size_t i) const;
