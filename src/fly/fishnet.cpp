@@ -131,7 +131,7 @@ Behaviour* addFisherman(Behaviour* b, i32 kind, i32 angle, i32 distance) {
 // The strand from one man to another, if there is one.
 Behaviour* strandBetween(Behaviour* from, Behaviour* to) {
     for (Behaviour* b = from->children; b; b = nextOf(b))
-        if (static_cast<NetStrand*>(b)->to == to) return b;
+        if (static_cast<Strand*>(b)->to == to) return b;
     return nullptr;
 }
 
@@ -216,7 +216,7 @@ void stepFisherman(Behaviour* b) {
             if (receive(man, Go)) man->state = Untying;
             if (receive(man, StrandTorn))
                 for (Behaviour* strand = man->children; strand; strand = nextOf(strand))
-                    if (!static_cast<NetStrand*>(strand)->isTied()) {  // out with it again
+                    if (!static_cast<Strand*>(strand)->isTied()) {  // out with it again
                         strand->flags |= Go;
                         man->state = Mending;
                         break;

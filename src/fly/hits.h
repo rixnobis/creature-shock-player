@@ -52,17 +52,6 @@ struct Contact {
 };
 static_assert(sizeof(Contact) == 0x44);
 
-// The walls of a piece of the canyon: groups of planes, a 0 after the last. The kind of a group's first plane tells
-// how many planes it has and how they combine: 1 to 4, that many planes and solid behind any of them; 5, 6, 7: two,
-// three, four planes and solid behind all of them.
-#pragma pack(push, 1)
-struct WallPlane {
-    u8 kind;
-    Vec normal;
-    i32 d;
-};
-#pragma pack(pop)
-static_assert(sizeof(WallPlane) == 17);
 
 struct WallHit {
     Vec normal;

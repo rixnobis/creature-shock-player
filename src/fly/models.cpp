@@ -109,7 +109,7 @@ void preparePlanes() {
         BoundShape& shape = (&boundShapes)[i];
         if (!shape.model) continue;
         Quad* quads = shape.model->meshes->detail[0].quads;
-        for (BoundPlane* plane = shape.planes; plane->kind; plane++) {
+        for (WallPlane* plane = shape.planes; plane->kind; plane++) {
             const Quad& quad = quads[plane->quad];
             plane->normal = quad.normal;
             plane->d = quad.d;

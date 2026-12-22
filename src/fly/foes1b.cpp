@@ -80,7 +80,7 @@ Behaviour* makeStrand(Behaviour* owner, Behaviour* from, Behaviour* to) {
     o->angle = strandAngle;
     giveMotion(o, 0x112);
     giveCollider(o, 0x1211, 0x199, 0x51, newBox({-0x20, 0x20, -0x20, 0x20, 0, 0}));
-    auto* net = static_cast<foes1a::Fishnet*>(owner);
+    auto* net = static_cast<Fishnet*>(owner);
     s->net = net;
     s->from = from;
     s->to = to;
@@ -104,7 +104,7 @@ void stepStrand(Strand* s) {
     Ptr<Object> o = s->object;
     Ptr<Motion> m = o->motion;
     Ptr<Collider> c = o->colliders;
-    foes1a::Fishnet* net = s->net;
+    Fishnet* net = s->net;
     u8& orders = reinterpret_cast<u8*>(&s->flags)[1];
     u8& fromOrders = reinterpret_cast<u8*>(&s->from->flags)[1];
 

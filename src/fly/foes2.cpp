@@ -8,13 +8,13 @@ using namespace foetools;
 
 namespace {
 
-FLY_VAR(FoeKind, firstKind, 0x79ba4);
+FLY_VAR(SpawnKind, firstKind, 0x79ba4);
 FLY_VAR(Ptr<Track>, shotTrack, 0x76ab4);  // the piece of canyon a shot that is made now starts in
 FLY_VAR(i32, stageDifficulty, 0x76a18);
 FLY_VAR(Matrix, flameTurn, 0xd7058);
 FLY_VAR(i32, swings, 0x76a06);  // the angles a loose stalactite swings to, in turns to either side
 
-const FoeKind& kindOf(const Spawn* place) { return (&firstKind)[place->kind]; }
+const SpawnKind& kindOf(const Spawn* place) { return (&firstKind)[place->kind]; }
 
 Vec positionOf(const Vec& origin, const Spawn* place) {
     return origin + Vec{place->x, place->y, place->z};
@@ -23,7 +23,7 @@ Vec positionOf(const Vec& origin, const Spawn* place) {
 void setCanyonFlags(Object* o) { o->flags |= 0x5000; }
 
 Ptr<Object> makePlaced(const Spawn* place, const Vec& pos) {
-    const FoeKind& kind = kindOf(place);
+    const SpawnKind& kind = kindOf(place);
     Ptr<Object> o = makeFixture(kind.flags & 2, &pos, &place->angle, kind.def);
     addToScene(o);
     return o;
@@ -360,7 +360,7 @@ Behaviour* makeProximityMine(const Track* track, const Spawn* place) {
     randomDirection(&direction, &angle);
     Vec home = positionOf(track->pos, place);
     Vec pos = home - scaled(direction, 0x280);
-    const FoeKind& kind = kindOf(place);
+    const SpawnKind& kind = kindOf(place);
     Ptr<Object> o = makeFixture(kind.flags & 2, &pos, &angle, kind.def);
     addToScene(o);
     ProximityMine* mine = newFoeFor<ProximityMine>(o, address::stepProximityMine, 0x7174e);
@@ -402,7 +402,7 @@ Behaviour* makeTurboRing(const Track* track, const Spawn* place) {
     Vec home = positionOf(track->pos, place);
     home.y -= 0x280;
     Vec pos = home - scaled(direction, 0x300);
-    const FoeKind& kind = kindOf(place);
+    const SpawnKind& kind = kindOf(place);
     Ptr<Object> o = makeFixture(kind.flags & 2, &pos, &angle, kind.def);
     addToScene(o);
     TurboRing* ring = newFoeFor<TurboRing>(o, address::stepTurboRing, 0x71766, 1);
@@ -585,7 +585,7 @@ void stepSpider(Spider* spider) {
 // ---- Stalactites: shake loose and fall ----
 
 Behaviour* makeStalactite(const Track* track, const Spawn* place) {
-    const FoeKind& kind = kindOf(place);
+    const SpawnKind& kind = kindOf(place);
     const ShortAngle* angle = &at<ShortAngle>(0x769ca);
     Vec pos = positionOf(track->pos, place);
 
@@ -670,7 +670,7 @@ void stepStalactite(Stalactite* s) {
 }
 
 Behaviour* makeStalagmite(const Track* track, const Spawn* place) {
-    const FoeKind& kind = kindOf(place);
+    const SpawnKind& kind = kindOf(place);
     Vec pos = positionOf(track->pos, place);
     Ptr<Object> o = makeFixture(kind.flags & 2, &pos, &at<ShortAngle>(0x769e8), kind.def);
     Behaviour* b = newFoeFor<Behaviour>(o, address::stepObstacle, 0x71794);
