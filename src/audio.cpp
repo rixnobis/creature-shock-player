@@ -49,7 +49,7 @@ void Audio::play(const Sound& s, int priority, bool loop) {
 
     std::lock_guard g(lock_);
     // The driver mixes two voices, and a video's sound track takes one of them.
-    int usable = videoOn_ ? 1 : 2;
+    int usable = video_.empty() ? 2 : 1;
     Voice* pick = nullptr;
     for (int i = 0; i < usable && !pick; i++)
         if (!voices_[i].data) pick = &voices_[i];
@@ -66,15 +66,14 @@ void Audio::stopSounds() {
     for (auto& v : voices_) v = {};
     video_.clear();
     videoBlock_.clear();
-    videoOn_ = false;
+    videoPos_ = 0;
 }
 
+// The driver holds one block and the one after it; the rest of the last video's sound is dropped.
 void Audio::beginVideo() {
     std::lock_guard g(lock_);
-    video_.clear();
+    if (video_.size() > 2) video_.resize(2);
     videoBlock_.clear();
-    videoPos_ = 0;
-    videoOn_ = false;
 }
 
 // The track is a chain of 8192 byte VOC blocks, each {1, u24 length, time constant, codec}, cut up over the
@@ -95,9 +94,10 @@ void Audio::finishVideoBlock() {
     if (videoBlock_.size() > 6 && videoBlock_[0] == 1) {
         uint32_t len = videoBlock_[1] | videoBlock_[2] << 8 | videoBlock_[3] << 16;
         size_t end = std::min<size_t>(videoBlock_.size(), 4 + (size_t)len);
-        videoStep_ = rateOf(videoBlock_[4]) / MIX_RATE;
-        video_.insert(video_.end(), videoBlock_.begin() + 6, videoBlock_.begin() + end);
-        videoOn_ = true;
+        Block b;
+        b.step = rateOf(videoBlock_[4]) / MIX_RATE;
+        if (end > 6) b.samples.assign(videoBlock_.begin() + 6, videoBlock_.begin() + (long)end);
+        if (!b.samples.empty()) video_.push_back(std::move(b));
     }
     videoBlock_.clear();
 }
@@ -168,18 +168,21 @@ void Audio::render(int16_t* out, int n) {
             v.pos += v.step;
         }
     }
-    for (int i = 0; i < n && videoOn_; i++) {
-        while (videoPos_ >= 1 && !video_.empty()) {
+    for (int i = 0; i < n && !video_.empty(); i++) {
+        const Block& now = video_.front();
+        size_t k = (size_t)videoPos_;
+        float from = now.samples[k] - 128.0f, to = from;
+        if (k + 1 < now.samples.size())
+            to = now.samples[k + 1] - 128.0f;
+        else if (video_.size() > 1)
+            to = video_[1].samples[0] - 128.0f;
+        mix[(size_t)i] += from + (to - from) * (float)(videoPos_ - (double)k);
+        videoPos_ += now.step;
+        while (!video_.empty() && videoPos_ >= (double)video_.front().samples.size()) {
+            videoPos_ -= (double)video_.front().samples.size();
             video_.pop_front();
-            videoPos_ -= 1;
         }
-        if (video_.empty()) {
-            videoPos_ = 0;
-            break;
-        }
-        float a = video_[0] - 128.0f, b = video_.size() > 1 ? video_[1] - 128.0f : a;
-        mix[i] += a + (b - a) * (float)videoPos_;
-        videoPos_ += videoStep_;
+        if (video_.empty()) videoPos_ = 0;
     }
     for (int i = 0; i < n; i++)
         out[i * 2] = out[i * 2 + 1] = (int16_t)std::clamp((int)(mix[i] * gain), -32768, 32767);

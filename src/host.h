@@ -57,7 +57,7 @@ class Host {
     void flashShield() { shield_ = 2; }
     void endFlash();
 
-    uint32_t millis() const { return (uint32_t)clock_; }
+    uint32_t millis() const { return (uint32_t)(clock_ - paused_); }  // stands still while paused
     int random();  // the game's own generator, 0-32767
     void seed(uint32_t s) { rng_ = s; }
 
@@ -65,11 +65,13 @@ class Host {
     std::function<void()> menus;   // extra menus in the bar
     std::function<void()> panels;  // extra windows
     bool showDebug = false;
+    bool running() const { return game_; }
     void drawIdle();  // one interface frame while no game is running
     void toggleSound();
     void toggleMusic();
     void applyVolumes();
     int soundVolume = 15, musicVolume = 15;
+    void setVolumes(int sound, int music);  // also turns both back on
     bool squarePixels = false;
 
     bool savePicture(const std::string& path) const;  // binary PPM
@@ -81,7 +83,7 @@ class Host {
     Robot* robot_ = nullptr;
 
     double period_ = 1000.0 / 15, clock_ = 0;
-    double due_ = 0;
+    double due_ = 0, paused_ = 0;
     Mouse now_, latched_;
     float dx_ = 0, dy_ = 0;
     bool captured_ = false, clickSounds_ = true;
@@ -93,7 +95,7 @@ class Host {
     Palette saved_{};
     uint32_t rng_ = 1;
 
-    bool windowed_ = false, demo_ = false;
+    bool windowed_ = false, demo_ = false, game_ = false;
     float imgX_ = 0, imgY_ = 0, imgW_ = 0, imgH_ = 0;
     float barHeight_ = 0;
 

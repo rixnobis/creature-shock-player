@@ -9,10 +9,6 @@
 #include "graph.h"
 #include "host.h"
 
-struct Settings {
-    int difficulty = 0;  // 0 easy, 1 medium, 2 hard
-};
-
 struct LevelStats {
     int shots = 0, hits = 0;
     uint32_t millis = 0;
@@ -45,7 +41,7 @@ struct Sounds {
 
 class LevelRun {
   public:
-    LevelRun(Host& host, const Settings& settings, int level);
+    LevelRun(Host& host, int difficulty, int level);  // difficulty: 0 easy, 1 medium, 2 hard
     bool load();
     Outcome run(uint32_t startNode = 0);
 
@@ -62,8 +58,7 @@ class LevelRun {
     int video = -1, frame = 0, videoFrames = 0;
     bool interactive = true;
     std::array<int, 4> monsterHealth{}, monsterDamage{}, monsterLimit{};
-    bool fight = false;       // the player can shoot
-    int fightKind = 0;        // 1 in a video, 2 in a light-gun scene
+    int fight = 0;            // the player can shoot: 1 in a video, 2 in a light-gun scene
     bool ownHealth = false;   // each target has its own health; otherwise the first is shared
     int beaten = -1;          // the target beaten during the last video
     std::vector<uint16_t> flags;
@@ -82,6 +77,7 @@ class LevelRun {
     int countdown = 0;
     int facing = 0, facingBefore = 0, threat = 0, threatBefore = 0, turn = 0;
     int hudMode = 0, hudTick = 0;
+    int monsterShown = 0, monsterShownMax = 0xff;  // the number beside the monster on the panel
     Outcome outcome = Outcome::Running;
     Fmv fmv;
     std::function<void(uint32_t node)> onNode;
@@ -93,36 +89,39 @@ class LevelRun {
         hudTick = 0;
     }
     void drawHud(int frame);
-    void hurt(int damage);
-    uint8_t half = 0x80;  // palette half of the video on screen
+    void hurt(int damage, bool shielded);
+    uint8_t half = 0;  // palette half of the video on screen
 
   private:
-    const Settings& settings_;
+    const int difficulty_;
     std::shared_ptr<DataFile> dat_;
-    uint32_t elapsed_ = 0;
+    uint32_t started_ = 0, elapsed_ = 0;
     bool endVideo_ = false;
     bool shield_ = false;
     int shieldFrame_ = 0;
     int cursor_ = 0, cursorTo_ = 0;
     int blast_ = 0, blastX_ = 0, blastY_ = 0;
+    int damage_ = 0;
     bool clickWaiting_ = false;
     int clickX_ = 0, clickY_ = 0;
-    int monsterSum_ = 0;
-    std::vector<uint8_t> clean_;  // the picture without panel and cursor
+    decltype(Screen::px) clean_{};  // the picture without panel and cursor
 
     int scan();
     void act(int index);
     void playVideo(int index);
-    void wait();
-    void before(int frame);
+    void present();
+    void before();
     void after();
-    void input(int frame);
-    void moveCursor(uint32_t zone);
-    void fire(const Mouse& m, int cost);
+    void input();
+    void turnCursor(uint32_t zone);
     int targetAt(int x, int y) const;
-    void strike(int target, bool byBomb);
+    int lastTarget() const;
+    void strike(int target);
+    int compassFrame() const;
+    int shortestTurn() const;
     void number(int value, int max, int slot);
-    void readSentinel();
+    void readFacing();
+    void noLimits();
 };
 
 // The light-gun scenes, op 0x305.

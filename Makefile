@@ -22,8 +22,9 @@ PKG_CONFIG := pkg-config
 endif
 
 CXXFLAGS += -std=c++2b
+CFLAGS += -std=c11
 CPPFLAGS += -g -MMD -MP
-CPPFLAGS += -I$(IMGUI_DIR) -I$(IMGUI_DIR)/backends
+CPPFLAGS += -I$(IMGUI_DIR) -I$(IMGUI_DIR)/backends -Ithird_party/Nuked-OPL3
 CPPFLAGS += -Wall -Wextra
 OPT_Release := -O2
 OPT_Debug := -O0
@@ -33,7 +34,7 @@ CPPFLAGS += $(OPT_$(BUILD))
 CPPFLAGS += $(shell $(PKG_CONFIG) --cflags $(PACKAGES))
 LDLIBS += $(shell $(PKG_CONFIG) --libs $(PACKAGES))
 
-OBJS := $(patsubst %.cpp,objs/$(BUILD)/%.o,$(SRCS))
+OBJS := $(patsubst %.cpp,objs/$(BUILD)/%.o,$(SRCS)) objs/$(BUILD)/third_party/Nuked-OPL3/opl3.o
 
 all: $(TARGET)
 
@@ -43,6 +44,10 @@ $(TARGET): $(OBJS)
 objs/$(BUILD)/%.o: %.cpp Makefile
 	@mkdir -p $(dir $@)
 	$(CXX) -c -o $@ $< $(CPPFLAGS) $(CXXFLAGS)
+
+objs/$(BUILD)/%.o: %.c Makefile
+	@mkdir -p $(dir $@)
+	$(CC) -c -o $@ $< $(CPPFLAGS) $(CFLAGS)
 
 sdl:
 	cmake -S third_party/SDL -B build/sdl-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$(SDL_PREFIX) \

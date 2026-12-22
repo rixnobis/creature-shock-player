@@ -1,189 +1,382 @@
-// Creature Shock player.
-//   creature-shock-player --gamedata <dir> [action]
-//
-// With no action flag the player boots into a window and the Launch menu drives
-// the modes. With an action flag it runs that mode immediately (so changes can
-// be dry-run headless via SDL_VIDEODRIVER=dummy). Actions:
-//   --playthrough                full game: intros -> levels 1-3 -> end
-//   --play <level> [startNodeHex] walk the QTE node graph interactively
-//   --seg  <level> <segIdx>       seek to a segment and play it
-//   --standalone <relPath>        play one stream (path relative to --gamedata)
-//   --dump <level>                headless: dump the level graph (text)
-//   --sprtest                     headless: sprite/palette loader self-test
-//   --zonetest                    headless: crosshair zone-classifier self-test (no data)
+// Creature Shock player. Without an action it opens a window with a launcher; see usage() for the rest.
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <memory>
+#include <mutex>
 #include <string>
 
-#include "app.h"
-#include "fmv.h"
-#include "game.h"
-#include "level.h"
-#include "sprite.h"
+#include "imgui.h"
+#include "robot.h"
+#include "story.h"
 
 namespace {
 
-int runZoneTest() {
-    struct Case {
-        int x, y;
-        uint32_t mask, want;
-    };
-    // masks are low-byte-only (activeZones ORs op & 0xff): bit0=0x101, bit1=0x102,
-    // bit2=0x104, bit3=0x108, bit4=0x110, bit5=0x120, bit6=0x140. Z_ANY(0x100)=0.
-    const Case cases[] = {
-        {10, 100, 0x02, 0x102},   // left edge, 0x102 active
-        {100, 100, 0x08, 0x108},  // center-left band, 0x108 active
-        {200, 100, 0x01, 0x101},  // center-right band, 0x101 active (checked before 0x110)
-        {200, 100, 0x10, 0x110},  // center-right, only 0x110 active
-        {310, 100, 0x04, 0x104},  // right edge, 0x104 active
-        {30, 100, 0x7f, 0},       // dead column [0x14,0x50), all active
-        {250, 100, 0x7f, 0},      // dead column [0xf0,300)
-        {100, 5, 0x20, 0x120},    // top corner, 0x120 active
-        {100, 195, 0x40, 0x140},  // bottom corner, 0x140 active
-    };
-    int fail = 0;
-    for (auto& c : cases) {
-        uint32_t got = Level::classifyZone(c.x, c.y, c.mask);
-        bool ok = got == c.want;
-        if (!ok) fail++;
-        std::printf("  zone(%3d,%3d, mask=0x%03x) = 0x%03x  want 0x%03x  %s\n", c.x, c.y, c.mask, got, c.want,
-                    ok ? "ok" : "FAIL");
-    }
-    std::printf("%s (%d/%zu)\n", fail ? "FAIL" : "PASS", (int)(sizeof(cases) / sizeof(cases[0])) - fail,
-                sizeof(cases) / sizeof(cases[0]));
-    return fail ? 1 : 0;
+void usage(const char* self) {
+    std::fprintf(stderr,
+                 "usage: %s [--gamedata <folder or disc image>]... [action] [options]\n"
+                 "actions\n"
+                 "  (none)                 open the launcher\n"
+                 "  --playthrough          the whole game from its first video\n"
+                 "  --mission <1-5>        the story from there on\n"
+                 "  --play <1-3> [node]    walk a level, from a place given in hex\n"
+                 "  --seg <1-3> <number>   one video of a level\n"
+                 "  --standalone <file>    one video file, such as INTRO/INT0_0.AVS\n"
+                 "  --screen <name>        title, missions, options, credits, stats1-3, briefing1, briefing2\n"
+                 "  --dump <1-3>           print the map of a level\n"
+                 "  --files                print what was found\n"
+                 "options\n"
+                 "  --difficulty <0-2>     easy, medium, hard\n"
+                 "  --robot <file>         no window: play from a list of actions (see src/robot.h)\n",
+                 self);
 }
 
-int runSprTest(const std::string& dir) {
-    struct Want {
-        const char* rel;
-        int w, h;
-    };
-    const Want want[] = {
-        {"/SPR/PANEL.SPR", 127, 51},
-        {"/SPR/DIR0.SPR", 25, 21},
-        {"/SPR/SHIELD.SPR", 25, 21},
-    };
-    int fail = 0;
-    Palette pal;
-    bool pok = pal.load(dir + "/PAL/DEFAULT.PAL");
-    std::printf("  DEFAULT.PAL load: %s\n", pok ? "ok" : "FAIL");
-    if (!pok) fail++;
-    for (auto& w : want) {
-        Sprite s;
-        bool ok = s.load(dir + w.rel) && s.w() == w.w && s.h() == w.h;
-        if (!ok) fail++;
-        std::printf("  %-16s %dx%d (want %dx%d) %s\n", w.rel, s.w(), s.h(), w.w, w.h, ok ? "ok" : "FAIL");
+class Player {
+  public:
+    Player() : audio(data), host(data, audio), story(host, program, settings) {
+        story.save = [this] { save(); };
+        story.onLevel = [this](LevelRun* l) { level = l; };
     }
-    std::printf("%s\n", fail ? "FAIL" : "PASS");
-    return fail ? 1 : 0;
-}
 
-int runDump(const std::string& gamedir, int level) {
-    LevelPaths p = levelPaths(gamedir, level);
-    Level lvl;
-    if (!lvl.load(p.b32, p.pos)) {
-        std::fprintf(stderr, "load failed (%s / %s)\n", p.b32.c_str(), p.pos.c_str());
+    GameData data;
+    Audio audio;
+    Host host;
+    Program program;
+    Settings settings;
+    Story story;
+    LevelRun* level = nullptr;
+
+    bool window() {
+        if (!host.openWindow()) return false;
+        if (!audio.openDevice()) SDL_Log("no sound: %s", SDL_GetError());
+        if (char* dir = SDL_GetPrefPath("rixnobis", "creature-shock-player")) {
+            settingsPath_ = std::string(dir) + "settings.txt";
+            SDL_free(dir);
+            settings.load(settingsPath_);
+        }
+        host.menus = [this] { menus(); };
+        host.panels = [this] { panels(); };
+        return true;
+    }
+
+    void addFolder(const std::string& path) {
+        if (data.addRoot(path)) {
+            if (!program.ok()) program.load(data);
+            message_.clear();
+        } else {
+            message_ = "No Creature Shock files in " + path;
+        }
+    }
+
+    void apply() {
+        host.setVolumes(settings.sound, settings.music);
+        host.squarePixels = settings.squarePixels;
+        audio.setMusicDevice(settings.ultraSound ? MusicDevice::UltraSound : MusicDevice::SoundBlaster);
+    }
+
+    bool ready() const { return data.exists("PAL/DEFAULT.PAL"); }
+
+    void playLevel(int n, uint32_t node) {
+        LevelRun run(host, settings.difficulty, n);
+        if (!run.load()) {
+            message_ = "The files of level " + std::to_string(n) + " are missing.";
+            std::fprintf(stderr, "%s\n", message_.c_str());
+            return;
+        }
+        level = &run;
+        try {
+            Outcome o = run.run(node);
+            LevelStats s = run.stats();
+            std::printf("level %d: outcome %d, %d shots, %d hits, %u ms\n", n, (int)o, s.shots, s.hits, s.millis);
+        } catch (...) {
+            level = nullptr;
+            throw;
+        }
+        level = nullptr;
+    }
+
+    void playSegment(int n, int index) {
+        Graph g;
+        std::shared_ptr<DataFile> f = data.open("LEVEL" + std::to_string(n) + ".DAT");
+        Fmv v;
+        if (!f || !g.load(data, n) || !v.open(f, g.video(index), 0)) {
+            message_ = "No such video.";
+            return;
+        }
+        host.setRate(15);
+        audio.beginVideo();
+        while (v.step(host.scr)) {
+            audio.queueVideo(v.sound());
+            host.show();
+            if (host.takeKey()) break;
+        }
+    }
+
+    bool playScreen(const std::string& name) {
+        if (name == "title") std::printf("%d\n", story.titleMenu());
+        else if (name == "missions") std::printf("%d\n", story.missionMenu());
+        else if (name == "options") story.optionsMenu();
+        else if (name == "credits") story.credits();
+        else if (name == "briefing1") story.briefing(1);
+        else if (name == "briefing2") story.briefing(2);
+        else if (name.size() == 6 && name.starts_with("stats")) story.statistics(name[5] - '0', {120, 87, 754000});
+        else return false;
+        return true;
+    }
+
+    // The launcher: draws until something is picked, runs it, and comes back.
+    void shell() {
+        for (;;) {
+            try {
+                host.drawIdle();
+                if (std::function<void()> job = std::move(job_)) {
+                    job_ = nullptr;
+                    host.scr.clear();
+                    apply();
+                    host.flushInput();
+                    job();
+                }
+            } catch (Leave) {
+            }
+            if (!host.scr.px.empty() && !level) {
+                audio.stopSounds();
+                audio.stopMusic();
+                audio.stopCd();
+            }
+            host.captureMouse(false);
+        }
+    }
+
+  private:
+    std::string settingsPath_, message_;
+    std::function<void()> job_;
+    char folder_[1024] = "", file_[64] = "INTRO/INT0_0.AVS", node_[16] = "0";
+    int level_ = 1, segment_ = 0;
+    bool idle_ = true;
+    std::mutex pickedLock_;
+    std::string picked_;
+
+    void save() {
+        settings.sound = host.soundVolume;
+        settings.music = host.musicVolume;
+        settings.squarePixels = host.squarePixels;
+        if (!settingsPath_.empty()) settings.save(settingsPath_);
+    }
+
+    static void SDLCALL onPicked(void* self, const char* const* files, int) {
+        auto* p = (Player*)self;
+        std::lock_guard g(p->pickedLock_);
+        if (files && files[0]) p->picked_ = files[0];
+    }
+
+    void menus() {
+        if (ImGui::BeginMenu("Sound")) {
+            bool changed = ImGui::SliderInt("Sound", &host.soundVolume, 0, 15);
+            changed |= ImGui::SliderInt("Music", &host.musicVolume, 0, 15);
+            if (changed) {
+                host.applyVolumes();
+                save();
+            }
+            ImGui::SeparatorText("Music plays on");
+            bool gus = settings.ultraSound;
+            if (ImGui::MenuItem("Sound Blaster", nullptr, !gus)) gus = false;
+            if (ImGui::MenuItem("Gravis UltraSound", nullptr, gus)) gus = true;
+            if (gus != settings.ultraSound) {
+                settings.ultraSound = gus;
+                audio.setMusicDevice(gus ? MusicDevice::UltraSound : MusicDevice::SoundBlaster);
+                save();
+            }
+            ImGui::EndMenu();
+        }
+    }
+
+    void panels() {
+        {
+            std::lock_guard g(pickedLock_);
+            if (!picked_.empty()) addFolder(picked_);
+            picked_.clear();
+        }
+        if (!host.running()) launcher();
+        if (host.showDebug) debug();
+    }
+
+    void launcher() {
+        ImGuiViewport* v = ImGui::GetMainViewport();
+        ImGui::SetNextWindowPos(v->GetWorkCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+        ImGui::Begin("Creature Shock", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+        if (!ready()) {
+            ImGui::TextUnformatted("This player needs the files of the game: its two discs, as images or as\n"
+                                   "folders, or the folder it was installed in.");
+        }
+        ImGui::InputTextWithHint("##folder", "folder or disc image", folder_, sizeof folder_);
+        ImGui::SameLine();
+        if (ImGui::Button("Add") && folder_[0]) addFolder(folder_);
+        ImGui::SameLine();
+        if (ImGui::Button("Browse...")) SDL_ShowOpenFolderDialog(onPicked, this, nullptr, nullptr, false);
+        if (!message_.empty()) ImGui::TextUnformatted(message_.c_str());
+        if (ready()) {
+            if (!program.ok())
+                ImGui::TextUnformatted("SHOCK.EXE is missing: no menus, credits, briefings or light-gun scenes.");
+            ImGui::SeparatorText("Play");
+            if (ImGui::Button("Play the game")) job_ = [this] { story.play(); };
+            for (int m = 1; m <= 5; m++) {
+                ImGui::SameLine();
+                if (ImGui::Button(("Mission " + std::to_string(m)).c_str())) job_ = [this, m] { story.mission(m); };
+            }
+            bool changed = ImGui::Combo("Difficulty", &settings.difficulty, "Easy\0Medium\0Hard\0");
+            changed |= ImGui::Combo("Language", &settings.language,
+                                    "English\0French\0German\0Italian\0Spanish\0Portuguese\0");
+            if (changed) save();
+            ImGui::SeparatorText("Look around");
+            ImGui::Combo("Level", &level_, "\0001\0002\0003\0");
+            level_ = std::max(level_, 1);
+            ImGui::InputText("Place", node_, sizeof node_, ImGuiInputTextFlags_CharsHexadecimal);
+            ImGui::SameLine();
+            if (ImGui::Button("Walk"))
+                job_ = [this] { playLevel(level_, (uint32_t)std::strtoul(node_, nullptr, 16)); };
+            ImGui::InputInt("Video", &segment_);
+            ImGui::SameLine();
+            if (ImGui::Button("Show")) job_ = [this] { playSegment(level_, segment_); };
+            ImGui::InputText("File", file_, sizeof file_);
+            ImGui::SameLine();
+            if (ImGui::Button("Show##file")) job_ = [this] { story.video(file_); };
+        }
+        ImGui::End();
+    }
+
+    void debug() {
+        if (ImGui::Begin("Debug", &host.showDebug)) {
+            ImGui::Text("music: %s", audio.musicName().c_str());
+            if (!level) {
+                ImGui::TextUnformatted("no level running");
+                ImGui::End();
+                return;
+            }
+            LevelRun& l = *level;
+            ImGui::Text("level %d, node %04x, back to %04x", l.level, l.node, l.returnNode);
+            ImGui::Text("video %d, frame %d of %d, %s", l.video, l.frame, l.videoFrames,
+                        l.interactive ? "interactive" : "scene");
+            ImGui::Text("health %d of %d, ammunition %d (up to %d), bombs %d", l.player.health, l.player.maxHealth,
+                        l.player.ammo, l.player.ammoLimit, l.player.bombs);
+            ImGui::Text("shots %d, hits %d", l.player.shots, l.player.hits);
+            ImGui::Text("ways out %02x, clicked %03x, facing %d, threat %02x", l.zones, l.click, l.facing, l.threat);
+            ImGui::Text("timer %d, countdown %d, chance of an ambush %d of 256", l.timer, l.countdown,
+                        l.ambushChance);
+            if (ImGui::BeginTable("monsters", 5, ImGuiTableFlags_Borders)) {
+                for (const char* c : {"target", "health", "damage", "beaten at", "in the picture"})
+                    ImGui::TableSetupColumn(c);
+                ImGui::TableHeadersRow();
+                for (int i = 0; i < 4; i++) {
+                    ImGui::TableNextRow();
+                    int cells[5] = {i, l.monsterHealth[i], l.monsterDamage[i], l.monsterLimit[i],
+                                    l.fmv.targets()[i].bits != nullptr};
+                    for (int c : cells) {
+                        ImGui::TableNextColumn();
+                        ImGui::Text("%d", c);
+                    }
+                }
+                ImGui::EndTable();
+            }
+            if (ImGui::Button("Full health")) l.player.health = l.player.maxHealth;
+            ImGui::SameLine();
+            if (ImGui::Button("Full ammunition")) l.player.ammo = l.player.ammoLimit;
+            ImGui::SameLine();
+            if (ImGui::Button("Three bombs")) l.player.bombs = 3;
+            if (ImGui::CollapsingHeader("Node", ImGuiTreeNodeFlags_DefaultOpen))
+                ImGui::TextUnformatted(l.graph.describe(l.node).c_str());
+        }
+        ImGui::End();
+    }
+};
+
+int run(int argc, char** argv) {
+    std::string action, arg, robotFile;
+    std::vector<std::string> roots;
+    int number = 0, difficulty = -1;
+    uint32_t node = 0;
+    for (int i = 1; i < argc; i++) {
+        std::string a = argv[i];
+        auto next = [&]() -> std::string {
+            if (i + 1 < argc) return argv[++i];
+            usage(argv[0]);
+            std::exit(2);
+        };
+        if (a == "--gamedata") {
+            roots.push_back(next());
+        } else if (a == "--difficulty") {
+            difficulty = std::clamp(std::atoi(next().c_str()), 0, 2);
+        } else if (a == "--robot") {
+            robotFile = next();
+        } else if (a == "--playthrough" || a == "--files") {
+            action = a;
+        } else if (a == "--mission" || a == "--dump") {
+            action = a;
+            number = std::atoi(next().c_str());
+        } else if (a == "--play") {
+            action = a;
+            number = std::atoi(next().c_str());
+            if (i + 1 < argc && argv[i + 1][0] != '-') node = (uint32_t)std::strtoul(argv[++i], nullptr, 16);
+        } else if (a == "--seg") {
+            action = a;
+            number = std::atoi(next().c_str());
+            node = (uint32_t)std::strtoul(next().c_str(), nullptr, 0);
+        } else if (a == "--standalone" || a == "--screen") {
+            action = a;
+            arg = next();
+        } else {
+            usage(argv[0]);
+            return a == "--help" || a == "-h" ? 0 : 2;
+        }
+    }
+
+    auto p = std::make_unique<Player>();
+    for (const std::string& r : roots) p->addFolder(r);
+    if (!action.empty() && !p->ready()) {
+        std::fprintf(stderr, "No Creature Shock files found. Say where they are with --gamedata.\n");
         return 1;
     }
-    lvl.dump();
-    return 0;
-}
+    if (action == "--files") {
+        std::printf("%sSHOCK.EXE: %s\n", p->data.describe().c_str(), p->program.ok() ? "yes" : "no");
+        return 0;
+    }
+    if (action == "--dump") {
+        Graph g;
+        if (!g.load(p->data, number)) return 1;
+        for (uint32_t at = 0; at < g.size();) {
+            std::printf("%s", g.describe(at).c_str());
+            while (g.valid(at) && g.at(at).op != op::End) at += 8;
+            at += 8;
+        }
+        return 0;
+    }
 
-void usage(const char* a0) {
-    std::fprintf(stderr,
-                 "usage: %s --gamedata <dir> [action]\n"
-                 "  (no action)                   boot into the window; the Launch menu runs modes\n"
-                 "  --playthrough                 full game, starts immediately\n"
-                 "  --play <level> [startNodeHex] walk the QTE node graph interactively\n"
-                 "  --seg  <level> <segIdx>       seek to a segment and play it\n"
-                 "  --standalone <relPath>        play one stream (path relative to --gamedata)\n"
-                 "  --dump <level>                dump the level graph (headless text)\n"
-                 "  --sprtest                     sprite/palette loader self-test (headless)\n"
-                 "  --zonetest                    zone-classifier self-test (headless, no data)\n",
-                 a0);
+    ScriptRobot robot;
+    if (!robotFile.empty()) {
+        if (!robot.load(robotFile)) {
+            std::fprintf(stderr, "cannot read %s\n", robotFile.c_str());
+            return 1;
+        }
+        p->host.runHeadless(&robot);
+    } else if (!p->window()) {
+        return 1;
+    }
+    if (difficulty >= 0) p->settings.difficulty = difficulty;
+    p->apply();
+
+    try {
+        if (action == "--playthrough") p->story.play();
+        else if (action == "--mission") p->story.mission(number);
+        else if (action == "--play") p->playLevel(number, node);
+        else if (action == "--seg") p->playSegment(number, (int)node);
+        else if (action == "--standalone") p->story.video(arg);
+        else if (action == "--screen" && !p->playScreen(arg)) usage(argv[0]);
+        else if (action.empty() && robotFile.empty()) p->shell();
+    } catch (Quit) {
+    } catch (Leave) {
+    }
+    return 0;
 }
 
 }  // namespace
 
-int main(int argc, char** argv) {
-    enum class Act { None, Playthrough, Play, Seg, Standalone, Dump, SprTest, ZoneTest };
-    Act act = Act::None;
-    std::string gamedir, relPath;
-    int level = 1, segIdx = 0;
-    uint32_t startNode = 0x310;
-
-    for (int i = 1; i < argc; i++) {
-        std::string a = argv[i];
-        auto need = [&](const char* what) -> const char* {
-            if (i + 1 >= argc) {
-                std::fprintf(stderr, "%s needs an argument\n", what);
-                usage(argv[0]);
-                std::exit(2);
-            }
-            return argv[++i];
-        };
-        if (a == "--gamedata")
-            gamedir = need("--gamedata");
-        else if (a == "--playthrough")
-            act = Act::Playthrough;
-        else if (a == "--play") {
-            act = Act::Play;
-            level = std::atoi(need("--play"));
-            if (i + 1 < argc && argv[i + 1][0] != '-') startNode = (uint32_t)std::strtoul(argv[++i], nullptr, 0);
-        } else if (a == "--seg") {
-            act = Act::Seg;
-            level = std::atoi(need("--seg"));
-            segIdx = (int)std::strtol(need("--seg"), nullptr, 0);
-        } else if (a == "--standalone") {
-            act = Act::Standalone;
-            relPath = need("--standalone");
-        } else if (a == "--dump") {
-            act = Act::Dump;
-            level = std::atoi(need("--dump"));
-        } else if (a == "--sprtest")
-            act = Act::SprTest;
-        else if (a == "--zonetest")
-            act = Act::ZoneTest;
-        else if (a == "--help" || a == "-h") {
-            usage(argv[0]);
-            return 0;
-        } else {
-            std::fprintf(stderr, "unknown argument: %s\n", a.c_str());
-            usage(argv[0]);
-            return 2;
-        }
-    }
-
-    // The only action that needs no game data.
-    if (act == Act::ZoneTest) return runZoneTest();
-
-    if (gamedir.empty()) {
-        std::fprintf(stderr, "--gamedata <dir> is required\n");
-        usage(argv[0]);
-        return 2;
-    }
-
-    // Headless text modes: no window.
-    if (act == Act::SprTest) return runSprTest(gamedir);
-    if (act == Act::Dump) return runDump(gamedir, level);
-
-    // Everything else needs the window + ImGui.
-    App app;
-    if (!app.init()) return 1;
-
-    switch (act) {
-        case Act::Playthrough:
-            return runPlaythrough(app, gamedir);
-        case Act::Play:
-            return runInteractive(app, gamedir, level, startNode);
-        case Act::Seg:
-            return runSegment(app, gamedir, level, segIdx);
-        case Act::Standalone:
-            return playStandaloneFile(app, gamedir, relPath);
-        case Act::None:
-        default:
-            return runShell(app, gamedir);
-    }
-}
+int main(int argc, char** argv) { return run(argc, argv); }
