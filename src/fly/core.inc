@@ -1,0 +1,8 @@
+FLY(0x2409f, Node*, take, Pool* pool, bool clear)
+FLY(0x24117, bool, giveBack, Pool* pool, Node* node)
+FLY(0x2415b, bool, link, Ptr<Node>* head, Node* node)
+FLY(0x241ad, bool, unlink, Node* node)
+FLY(0x24208, void, resetPool, Pool* pool)
+FLY(0x25c5d, void, resetMotions)
+FLY(0x25c7c, Motion*, giveMotion, Object* o, u32 flags)
+FLY(0x25d04, void, dropMotion, Object* o)
