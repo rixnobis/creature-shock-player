@@ -532,7 +532,7 @@ void stepBoss(Boss* boss) {
     Ptr<Collider> c = o->colliders;
 
     if (c->flagBytes[2] & 1) {
-        // Both explosions show on the side opposite to their collider's
+        // The boss faces the ship: what is left on it is on the right in the world
         Local<Vec> at;
         *at = o->world + Vec{0xa00, 0xa00, 0};
         if (isHit(boss->gunColliders[0])) driftingExplosionAt(at.get(), 0x400);

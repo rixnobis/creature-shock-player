@@ -8,6 +8,6 @@ struct Steer {
     bool fire = false;
 };
 Steer autopilot();
-i32 shieldLeft();
+void keepShieldUp();
 
 }  // namespace fly

@@ -47,6 +47,7 @@ void usage(const char* self) {
                  "  --robot <file>         no window: play from a list of actions (see src/robot.h)\n"
                  "  --auto <frames>        no window: the player plays by itself for so long\n"
                  "  --lose                 with --auto, never fight back\n"
+                 "  --unhurt               with --auto, the flying missions cannot be lost by damage\n"
                  "  --record <folder>      with --auto, save every picture and the sound\n",
                  self);
 }
@@ -476,7 +477,7 @@ int run(int argc, char** argv) {
     int number = 0, difficulty = -1;
     MusicDevice device = MusicDevice::SoundBlaster;
     std::string soundFont;
-    bool lose = false;
+    bool lose = false, unhurt = false;
     uint32_t node = 0;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -495,6 +496,8 @@ int run(int argc, char** argv) {
             autoFrames = std::atoi(next().c_str());
         } else if (a == "--record") {
             recordFolder = next();
+        } else if (a == "--unhurt") {
+            unhurt = true;
         } else if (a == "--lose") {
             lose = true;
         } else if (a == "--ultrasound") {
@@ -565,6 +568,7 @@ int run(int argc, char** argv) {
     if (!recordFolder.empty() && !recorder.open(recordFolder)) return 1;
     AutoRobot automatic(&p->level, &p->story.inMissionMenu, autoFrames, recordFolder.empty() ? nullptr : &recorder);
     automatic.loser = lose;
+    automatic.unhurt = unhurt;
     if (autoFrames > 0) {
         p->host.runHeadless(&automatic);
     } else if (!robotFile.empty()) {

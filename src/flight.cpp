@@ -94,8 +94,9 @@ bool runFlight(Host& host, const Program& program, int stage, int difficulty) {
     return fly::endMission();
 }
 
-bool flightPilot(Mouse& mouse) {
+bool flightPilot(Mouse& mouse, bool unhurt) {
     if (!underWay) return false;
+    if (unhurt) fly::keepShieldUp();
     fly::Steer s = fly::autopilot();
     mouse = {160 + s.x * 20, 100 + s.y * 20, s.fire && frames % 4 != 0, false};
     return true;
