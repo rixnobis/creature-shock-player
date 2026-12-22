@@ -53,6 +53,7 @@ class AutoRobot : public Robot {
     AutoRobot(LevelRun** level, const bool* missionMenu, int frames, Recorder* recorder)
         : level_(level), missionMenu_(missionMenu), frames_(frames), recorder_(recorder) {}
     void frame(Host& host, Mouse& mouse, bool& bomb, bool& key) override;
+    bool loser = false;  // never fires nor hides: the endings of a lost level need testing too
 
   private:
     LevelRun** level_;
