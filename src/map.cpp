@@ -86,6 +86,7 @@ int LevelMap::placeOf(int level, uint32_t node) {
 void LevelMap::enter(int level) {
     seen_.clear();
     place_ = -1;
+    sheet_ = 0;
     if (level == level_) return;
     level_ = level;
     page_ = 1;
@@ -103,6 +104,7 @@ void LevelMap::visit(uint32_t node) {
 
 void LevelMap::load() {
     strokes_.clear();
+    hand_ = Nothing;
     std::ifstream f(file());
     std::string line;
     while (std::getline(f, line)) {
@@ -150,7 +152,7 @@ void LevelMap::drawPaper(int facing) {
             save();
         }
         clearing_ = !clearing_;
-    } else if (clearing_ && ImGui::IsMouseClicked(0)) {
+    } else if (clearing_ && ImGui::IsMouseClicked(0) && !ImGui::IsItemHovered()) {
         clearing_ = false;
     }
     for (int i = 1; i <= PAGES; i++) {
@@ -192,9 +194,11 @@ void LevelMap::drawPaper(int facing) {
                 if (!part.xy.empty()) left.push_back(std::move(part));
             }
             strokes_ = std::move(left);
+            hand_ = Erasing;
         } else {
             float x = std::clamp(here.x / w, 0.0f, 1.0f), y = std::clamp(here.y / h, 0.0f, 1.0f);
-            if (!drawing_) strokes_.push_back({{x, y}});
+            if (hand_ != Drawing) strokes_.push_back({{x, y}});
+            hand_ = Drawing;
             // Points close together, so that the eraser can cut anywhere.
             std::vector<float>& xy = strokes_.back().xy;
             float px = xy[xy.size() - 2], py = xy.back(), dx = (x - px) * w, dy = (y - py) * h;
@@ -202,9 +206,8 @@ void LevelMap::drawPaper(int facing) {
             for (int i = 1; i <= n; i++)
                 xy.insert(xy.end(), {px + (x - px) * (float)i / (float)n, py + (y - py) * (float)i / (float)n});
         }
-        drawing_ = true;
-    } else if (drawing_) {
-        drawing_ = false;
+    } else if (hand_ != Nothing) {
+        hand_ = Nothing;
         save();
     }
 
