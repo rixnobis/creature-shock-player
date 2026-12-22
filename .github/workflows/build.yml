@@ -13,7 +13,7 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Install packages
@@ -25,7 +25,7 @@ jobs:
             libdbus-1-dev libudev-dev
       - name: Cache SDL
         id: sdl
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/sdl
           key: sdl-${{ runner.os }}-${{ hashFiles('.gitmodules', '.git/modules/third_party/SDL/HEAD') }}
@@ -36,7 +36,7 @@ jobs:
         run: make -j4 CXX=g++-14
       - name: Self-test
         run: ./creature-shock-player --zonetest
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: creature-shock-player-linux-x86_64
           path: |
@@ -47,10 +47,10 @@ jobs:
   windows:
     runs-on: windows-2025-vs2026
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
-      - uses: microsoft/setup-msbuild@v2
+      - uses: microsoft/setup-msbuild@v3
       - name: Build
         run: msbuild vsprojects/crshock.slnx /m /p:Configuration=Release /p:Platform=x64
       - name: Collect
@@ -61,7 +61,7 @@ jobs:
           cp "$(find vsprojects -name 'crshock.exe' -path '*Release*' | head -1)" out/creature-shock-player.exe
           cp README.md LICENSE out/
           ./out/creature-shock-player.exe --zonetest
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: creature-shock-player-windows-x64
           path: out
