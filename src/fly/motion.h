@@ -1,0 +1,145 @@
+// What moves the objects, and the order they are drawn in.
+#pragma once
+#include "types.h"
+
+namespace fly {
+
+// A number that runs through a table, one entry a frame. Pool 0x75438, list 0x7544c.
+struct Cycle {
+    Node node;
+    u32 owner;
+    i32 count;
+    i32 index;
+    Ptr<u32> table;
+    Ptr<u32> target;
+};
+static_assert(sizeof(Cycle) == 0x1c);
+
+struct Camera : Behaviour {
+    Vec angle;             // 0x30
+    i32 distance;          // 0x3c, behind the followed object
+    Ptr<Object> followed;  // 0x40
+    Ptr<Track> track;      // 0x44, the piece of the canyon the camera is in
+    Vec middle;            // 0x48, of the canyon where the camera is
+    Vec nextMiddle;        // 0x54, of the canyon where the next piece begins
+    u8 turning;            // 0x60, bit 0: `sideways` and `upwards` are set
+    i32 sideways;          // 0x64, speeds towards nextMiddle
+    i32 upwards;           // 0x68
+};
+static_assert(sizeof(Camera) == 0x6c);
+
+// What the pilot at the controls is made of, as far as moving the ship needs it.
+struct Pilot : Behaviour {
+    i32 unknown30[3];
+    Ptr<Behaviour> controls;  // 0x3c, turns controlBits into turns; 0x31436 clears the word at 0x3c in it
+};
+
+// The sound effects, loaded by 0x25104.
+FLY_VAR(Ptr<u8>, enemyLaserSound, 0xc0da4);
+FLY_VAR(Ptr<u8>, laserSound, 0xc0da8);
+FLY_VAR(Ptr<u8>, bigExplosionSound, 0xc0dac);
+FLY_VAR(Ptr<u8>, explosionSound, 0xc0db0);
+FLY_VAR(Ptr<u8>, engineSound, 0xc0db4);
+FLY_VAR(Ptr<u8>, smallExplosionSound, 0xc0db8);
+
+// An object that is in view this frame. Pool 0x75578, list 0xd2b48, the farthest first.
+struct Sighting {
+    Node node;
+    Ptr<Object> object;
+    Vec at;  // in camera space
+};
+static_assert(sizeof(Sighting) == 0x18);
+
+template <class T>
+T* as(Node* n) {
+    return reinterpret_cast<T*>(n);
+}
+template <class T>
+T* nextOf(T* t) {
+    return as<T>(t->node.next);
+}
+
+// A place to fly to.
+struct Target {
+    union {
+        u32 flags;  // 1 = coming closer, 2 = has been passed
+        u8 flagBytes[4];
+    };
+    Vec at;
+    i32 distance;  // in the last frame
+};
+static_assert(sizeof(Target) == 0x14);
+
+// How a craft may turn. Factors are in 1/256.
+struct Steering {
+    i32 maxPitch;
+    i32 maxYaw;       // 0 = no limit
+    i32 maxRoll;      // times the speed
+    i32 rollForYaw;   // times the yaw still missing
+    i32 pitchSpeed;   // times the speed; an angle a second for turnTowards
+    i32 yawForRoll;   // times the roll: a craft that leans over flies a curve
+    i32 rollSpeed;    // an angle a second
+    i32 pitchShift;   // how fast the last bit of a turn is done
+    i32 yawShift;
+    i32 rollShift;
+};
+static_assert(sizeof(Steering) == 0x28);
+
+enum MotionFlag : u32 {
+    Moves = 2,
+    MovesOnce = 4,
+    OnTime = 8,  // speeds are for a second, not for a frame
+    WithShip = 0x10,
+    AlongOwnAxes = 0x20,
+    HasSpeed = 0x40,
+    Accelerates = 0x80,
+    Turns = 0x100,
+    TurnAccelerates = 0x200,
+    Animates = 0x400,
+    AnimatesOnce = 0x800,
+    AnimationEnded = 0x1000,
+    Falls = 0x2000,
+    MotionOff = 0x4000,
+};
+
+enum ObjectFlag : u32 {
+    KindMask = 3,  // 0 sprite, 2 model
+    Invisible = 4,
+    TooNear = 0x10,
+    TooFar = 0x20,
+    OutSideways = 0xc0,
+    OutUpOrDown = 0x300,
+    OutOfView = 0x3f0,
+    WasOutOfView = 0x400,
+    EndsWithAnimation = 0x20000,
+    Gone = 0x1000000,
+    OnShow = 0x4000000,
+    InCameraSpace = 0x10000000,
+    MatrixValid = 0x20000000,
+};
+
+FLY_VAR(Pool, cyclePool, 0x75438);
+FLY_VAR(Ptr<Node>, cycles, 0x7544c);
+FLY_VAR(i32, shipSpeed, 0x75498);  // along z, a second
+FLY_VAR(Ptr<Node>, behaviours, 0x754b0);
+FLY_VAR(Vec, gravity, 0x754b4);
+FLY_VAR(Vec, showOffset, 0x7556c);  // from the camera
+FLY_VAR(Pool, sightingPool, 0x75578);
+FLY_VAR(u32, controlBits, 0x75ab4);  // what the player does with the mouse
+
+FLY_VAR(Object, cameraObject, 0xc0dc4);    // `camera` is its place in the world
+FLY_VAR(Ptr<Camera>, theCamera, 0xc0e50);  // the behaviour of cameraObject
+FLY_VAR(Vec, cameraStep, 0xc0e98);
+FLY_VAR(i32, cameraYaw, 0xc0ea4);
+FLY_VAR(i32, cameraRoll, 0xc0ea8);
+FLY_VAR(i32, cameraPitch, 0xc0eac);
+FLY_VAR(u8, cameraLevel, 0xc0f04);  // looks straight ahead: no rotation needed
+
+// The three lists of objects.
+FLY_VAR(Ptr<Node>, objects, 0xd7050);
+FLY_VAR(Ptr<Node>, objects2, 0xd7054);
+FLY_VAR(Ptr<Node>, objects3, 0xd2b70);
+FLY_VAR(Ptr<Node>, sightings, 0xd2b48);
+FLY_VAR(Ptr<Matrix>, steeringMatrix, 0xd2b44);
+
+}  // namespace fly
