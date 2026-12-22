@@ -8,46 +8,49 @@ No game files are included, and none will be. You need the two CDs.
 
 ## What works
 
-- The video format (`.AVS` and `.DAT`), with sound.
 - The three walking levels: moving around, fights, shield, bombs, pick-ups, ambushes, deaths, and the way
   each level ends.
-- The status panel and the animated cursor.
-- The story sequences, from the intro to the endings.
+- The eight light-gun scenes of levels 1 and 2, and a ninth that is on the disc and that the game never shows.
+- The story, from the first logo to the endings, with the two briefings, the statistics and the credits.
+- The menus, in the six languages of the discs. French and German are also spoken.
+- Sound effects, and the music as a Sound Blaster or a Gravis UltraSound plays it.
 
-Not there yet: music, sound effects, the score screens, the credits, the light-gun scene in level 1 and the
-two flying stages. The player skips those stages and goes on with the story.
+Not there yet: the two flying missions, 1 and 3. The player shows their story and goes on as if you had won.
 
 ## Getting the game files
 
-Make one folder and copy the `CRSHOCK` directory of **disc 1** into it, then the `CRSHOCK` directory of
-**disc 2** on top. Both discs carry most of the same files; the level videos are split between them. You end
-up with:
+Any of these will do, and you can give more than one:
 
-```
-gamedata/
-  LEVEL1.DAT  LEVEL1.POS      (disc 1)
-  LEVEL2.DAT  LEVEL2.POS      (disc 2)
-  LEVEL3.DAT  LEVEL3.POS      (disc 1)
-  BIN/  BRIEF/  FLY/  INTRO/  PAL/  SPR/  STILLS/  VOC/  ...
-```
+- a disc image (`.cue`, `.bin` or `.iso`), or a folder with the images of both discs in it;
+- a folder with the contents of a disc, or with one folder for each disc;
+- the folder the game was installed in, together with the discs.
 
-That is about 1.1 GB. On Linux, keep the names in capitals.
+`SHOCK.EXE`, on disc 1, is needed too. The menus, the credits, the briefings and the light-gun scenes keep
+part of their data in the program itself. The credits play a CD track, which only a `.cue` image has.
 
 ## Playing
 
 ```
-creature-shock-player --gamedata path/to/gamedata
+creature-shock-player --gamedata path/to/images
 ```
 
-This opens the window; pick *Playthrough* in the Launch menu. Add `--playthrough` to start right away, or
-`--play 2` to start at level 2. `--help` lists the rest.
+This opens a window with a launcher; *Play the game* starts from the beginning. `--help` lists what can be
+started from the command line.
 
 | Input | Action |
 | --- | --- |
-| Left button | fire, or choose where to go; skips a story scene |
+| Left button | go where the arrow points, or fire |
 | Right button, held | shield (uses ammunition) |
-| Middle button | bomb |
-| Escape | quit |
+| Space, or middle button | smart bomb |
+| P | pause |
+| S, M | sound, music on and off |
+| F11, Alt+Enter | full screen |
+
+In the story, the left button or any key ends the sequence and the right button goes to the next scene. In a
+level, the right button skips a scene that has no controls.
+
+The *System* menu has the original's 4:3 picture or square pixels, the game in a window of its own, and a
+debug window that shows the state of the level.
 
 ## Building
 
@@ -70,5 +73,6 @@ the downloads are attached to each run.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). SDL and Dear ImGui are submodules with their own licences. *Creature Shock* belongs to
-its owners; this project is not connected to them.
+MIT, see [LICENSE](LICENSE). SDL, Dear ImGui and [Nuked-OPL3](https://github.com/nukeykt/Nuked-OPL3) are
+submodules with their own licences. Nuked-OPL3, which makes the Sound Blaster's music, is LGPL 2.1.
+*Creature Shock* belongs to its owners; this project is not connected to them.

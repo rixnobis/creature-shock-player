@@ -27,6 +27,7 @@ void usage(const char* self) {
                  "  --screen <name>        title, missions, options, credits, stats1-3, briefing1, briefing2\n"
                  "  --dump <1-3>           print the map of a level\n"
                  "  --wav <tune> <file>    write a minute of a tune, such as B1G, as a .wav file\n"
+                 "  --selftest             check what can be checked without the game\n"
                  "  --files                print what was found\n"
                  "options\n"
                  "  --difficulty <0-2>     easy, medium, hard\n"
@@ -50,6 +51,49 @@ bool writeWav(Audio& audio, const std::string& tune, const std::string& path) {
         std::fwrite(buf.data(), 2, buf.size(), f);
     }
     return std::fclose(f) == 0;
+}
+
+// Runs on the build machines, which have no game files.
+bool selfTest() {
+    int bad = 0;
+    auto check = [&](const char* what, bool ok) {
+        std::printf("%-40s %s\n", what, ok ? "ok" : "FAILED");
+        bad += !ok;
+    };
+    check("left edge", Graph::zoneAt(10, 100, 0x02) == 0x102);
+    check("left of the middle", Graph::zoneAt(100, 100, 0x08) == 0x108);
+    check("middle goes before right of it", Graph::zoneAt(200, 100, 0x11) == 0x101);
+    check("right of the middle", Graph::zoneAt(200, 100, 0x10) == 0x110);
+    check("right edge", Graph::zoneAt(310, 100, 0x04) == 0x104);
+    check("nothing between edge and middle", Graph::zoneAt(30, 100, 0x7f) == 0 && Graph::zoneAt(250, 100, 0x7f) == 0);
+    check("top and bottom", Graph::zoneAt(100, 5, 0x20) == 0x120 && Graph::zoneAt(100, 195, 0x40) == 0x140);
+
+    Screen s;
+    Image i;
+    i.w = i.h = 2;
+    i.px = {1, 0, 2, 3};
+    s.draw(i, 0, 0);
+    s.draw(i, 319, 199);
+    s.drawScaled(i, 100, 100, 2.0f);
+    check("sprites", s.px[0] == 1 && s.px[1] == 0 && s.px[320] == 2 && s.px[63999] == 1);
+    check("sprites, scaled", s.px[100 * 320 + 101] == 1 && s.px[103 * 320 + 103] == 3 && s.px[101 * 320 + 102] == 0);
+
+    std::unique_ptr<MusicSynth> fm = makeFmSynth();
+    Bytes song(56, 0);
+    song[6] = 40;
+    song[36] = 1;
+    const uint8_t organ[16] = {0x21, 0x21, 0x3e, 0x00, 0xf0, 0xf0, 0x0f, 0x0f, 0, 0, 0};
+    std::copy(std::begin(organ), std::end(organ), song.begin() + 40);
+    fm->setBank(song);
+    fm->event(0xc0, 0, 0);
+    fm->event(0x90, 69, 127);
+    std::vector<int16_t> out(MIX_RATE * 2, 0);
+    fm->render(out.data(), MIX_RATE);
+    int crossings = 0;
+    for (size_t k = 2; k < out.size(); k += 2) crossings += out[k - 2] < 0 && out[k] >= 0;
+    std::printf("the A above middle C: %d Hz\n", crossings);
+    check("music", crossings > 425 && crossings < 455);
+    return bad == 0;
 }
 
 class Player {
@@ -351,7 +395,7 @@ int run(int argc, char** argv) {
             difficulty = std::clamp(std::atoi(next().c_str()), 0, 2);
         } else if (a == "--robot") {
             robotFile = next();
-        } else if (a == "--playthrough" || a == "--files") {
+        } else if (a == "--playthrough" || a == "--files" || a == "--selftest") {
             action = a;
         } else if (a == "--mission" || a == "--dump" || a == "--shoot") {
             action = a;
@@ -372,6 +416,8 @@ int run(int argc, char** argv) {
             return a == "--help" || a == "-h" ? 0 : 2;
         }
     }
+
+    if (action == "--selftest") return selfTest() ? 0 : 1;
 
     auto p = std::make_unique<Player>();
     for (const std::string& r : roots) p->addFolder(r);
