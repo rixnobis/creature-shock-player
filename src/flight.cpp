@@ -46,6 +46,7 @@ class Player : public fly::Machine {
         if (host_.keyDown(SDL_SCANCODE_SPACE)) m.left = true;
         return (m.left ? 1u : 0u) | (m.right ? 2u : 0u);
     }
+    void readPalette(fly::u8* rgb) override { std::copy(host_.scr.dac.begin(), host_.scr.dac.end(), rgb); }
     void palette(const fly::u8* rgb) override { std::copy_n(rgb, host_.scr.dac.size(), host_.scr.dac.begin()); }
     void fadeOut(const fly::u8* rgb) override {
         Palette p;
@@ -83,7 +84,7 @@ bool flightAvailable(const Program& program, const GameData& data) {
     return program.ok() && data.exists("FLY/LEVEL1.PAL") && data.exists("FLY/LEVEL2.PAL");
 }
 
-bool runFlight(Host& host, const Program& program, int stage, int difficulty) try {
+bool runFlight(Host& host, const Program& program, int stage, int difficulty) {
     Player machine(host);
     Captured captured(host);
     fly::boot(program.image().data(), (uint32_t)program.image().size(), &machine);
@@ -97,10 +98,9 @@ bool runFlight(Host& host, const Program& program, int stage, int difficulty) tr
         host.show();
         frames++;
     }
-    return fly::endMission();
-} catch (const std::runtime_error& e) {
-    SDL_Log("%s", e.what());
-    return true;
+    const bool won = fly::endMission();
+    host.scr.clear();  // the videos of the story leave its edges alone
+    return won;
 }
 
 bool flightPilot(Mouse& mouse, bool unhurt) {

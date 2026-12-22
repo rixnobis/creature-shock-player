@@ -8,7 +8,7 @@ namespace fly {
 
 namespace {
 Machine* machine = nullptr;
-u8 shown[768];
+
 i32 mouseX = 160, mouseY = 100;
 constexpr u32 ClockRate = 1193180;  // of the timer of a PC
 u32 clock = ClockRate;
@@ -37,7 +37,6 @@ void boot(const u8* image, u32 size, Machine* m) {
     scratchStart = scratchTop = addressOf(allocateClear(ScratchSize));
     scratchSize = ScratchSize;
     mousePresent = soundOn = flying = 1;
-    memset(shown, 0, sizeof shown);
 }
 
 File readFile(int directory, const char* name) { return machine->file(directory, name); }
@@ -72,15 +71,9 @@ void plot(i32 x, i32 y, u8 colour) {
     if (x > 0 && x < 320 && y > 0 && y < 200) drawTarget[x + y * 320] = colour;
 }
 
-void readPalette(u8* rgb) { memcpy(rgb, shown, sizeof shown); }
-void setPalette(const u8* rgb) {
-    memcpy(shown, rgb, sizeof shown);
-    machine->palette(shown);
-}
-void fadeOut(const u8* rgb) {
-    machine->fadeOut(rgb);
-    memset(shown, 0, sizeof shown);
-}
+void readPalette(u8* rgb) { machine->readPalette(rgb); }
+void setPalette(const u8* rgb) { machine->palette(rgb); }
+void fadeOut(const u8* rgb) { machine->fadeOut(rgb); }
 
 u8* takeScratch(u32 bytes) {
     if (scratchTop + bytes > scratchStart + scratchSize) return nullptr;

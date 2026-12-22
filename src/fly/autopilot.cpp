@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstdlib>
 #include <map>
-#include <vector>
 
 #include "hits.h"
 #include "pilot.h"

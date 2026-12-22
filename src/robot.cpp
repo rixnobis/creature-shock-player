@@ -151,7 +151,10 @@ void AutoRobot::frame(Host& host, Mouse& mouse, bool& bomb, bool& key) {
                         taken_.size(), lost_, l->player.shots, l->player.hits);
         throw Quit{};
     }
-    if (!l && !loser && flightPilot(mouse, unhurt)) return;
+    if (!l && flightPilot(mouse, unhurt)) {
+        if (loser) mouse = {};
+        return;
+    }
     if (!l) {
         key = mouse.left = frame_ % 20 == 0;
         if (*missionMenu_) mouse.y = 150;

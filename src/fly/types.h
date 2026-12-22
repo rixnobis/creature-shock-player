@@ -121,7 +121,7 @@ struct ModelDef {
     Ptr<char> directory;
     union {
         u32 flags;  // 4: from copyModel(), 8, 0x10: draw path, 0x40 0x80 0x100 0x200: prepared, 0x1c00: light table,
-                    // 0x2000: fades with distance, 0x4000: texture flags
+                    // 0x2000: fades with distance, 0x4000: texture flags, 0x8000: its textures are loaded
         u8 flagBytes[4];
     };
     i32 radius;
@@ -177,7 +177,7 @@ struct Object {  // 0xb0 bytes, in objectPool
     Ptr<Object> parent;
     Ptr<Node> children;  // head of a list of Object
     union {
-        u32 flags;  // 3: 0 sprite, 1.. 3D model; 4 invisible; 0x3f0 outside the view; byte 3: 0x10 camera space,
+        u32 flags;  // 3: 0 sprite, 2 model; 4 invisible; 0x3f0 outside the view; byte 3: 0x10 camera space,
                     // 0x20 matrix valid, 0x40 fixed roll
         u8 flagBytes[4];
     };

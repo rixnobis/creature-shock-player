@@ -115,12 +115,6 @@ R call(Fn f, A... args) {
     u32 w[sizeof...(A) + 16] = {detail::toWord(args)...};
     return detail::fromWord<R>(callAddress(f.a, Regs{{w[0], w[1], w[2], w[3]}, w + 4}));
 }
-// The same for a function that takes all its arguments on the stack.
-template <class R = void, class... A>
-R callStack(Fn f, A... args) {
-    u32 w[sizeof...(A) + 16] = {detail::toWord(args)...};
-    return detail::fromWord<R>(callAddress(f.a, Regs{{0, 0, 0, 0}, w}));
-}
 
 // A variable of the original at its own address.
 template <class T>
