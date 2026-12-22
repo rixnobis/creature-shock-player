@@ -5,11 +5,7 @@
 namespace fly {
 
 // The records of this mission are packed. Their fields may lie anywhere, which every machine we run on allows.
-#ifdef __GNUC__
-#pragma GCC diagnostic ignored "-Waddress-of-packed-member"
-#endif
 #pragma pack(push, 1)
-
 
 // What is needed to fly to a point: setTarget() sets the point, `steer` turns the object a bit towards it.
 struct Course {

@@ -15,7 +15,6 @@ std::span<Track> allPieces() { return {&firstPiece, PieceCount}; }
 
 enum PieceFlags : u8 { HasSpawns = 0x10, SpawnsStarted = 0x20 };
 
-
 // The pieces in view get their objects anew every frame.
 constexpr u32 ShownMax = 10;
 constexpr i32 ShownDepth = 4;  // this many pieces ahead

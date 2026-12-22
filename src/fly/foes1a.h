@@ -4,7 +4,6 @@
 
 namespace fly {
 
-
 struct Asteroid : Behaviour {
     Ptr<Collider> rock;  // 0x30, takes shots; the object's own collider hurts the ship
 };
@@ -70,6 +69,5 @@ struct Strand : Behaviour {  // stretched between two men, a child of the one at
     bool isTied() const { return counter != 0; }  // has reached the other man
 };
 static_assert(sizeof(Strand) == 0x44);
-
 
 }  // namespace fly

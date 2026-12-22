@@ -74,7 +74,6 @@ static_assert(sizeof(PatternRow) == 0x38);
 
 // ---- The canyon ----
 
-
 FLY_VAR(Ptr<Track>, canyonStart, 0x8ee20);
 FLY_VAR(Ptr<Object>, canyonObjects, 0x10d07c);  // the pieces in view
 

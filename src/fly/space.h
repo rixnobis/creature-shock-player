@@ -21,7 +21,6 @@ FLY_VAR(Ptr<Node>, stars, 0xc0394);
 FLY_VAR(u32, starNoise, 0xc0398);  // position in the noise table
 using NoiseTable = i32[256];
 FLY_VAR(NoiseTable, noiseTable, 0xc09a4);  // numbers of 12 bits
-FLY_VAR(i32, starNearest, 0xc039c);
 FLY_VAR(i32, nextStarZ, 0xc03a0);
 
 // Lookup tables of 16-bit values, made at the start of a mission.

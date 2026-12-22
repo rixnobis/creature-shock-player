@@ -11,8 +11,7 @@ namespace fly {
 namespace {
 
 constexpr i32 TwoSeconds = 0x10000;
-
-constexpr u32 EnemyModel = EnemyObject | 0x100002;
+constexpr u32 EnemyModel = EnemyObject | 0x100002;  // Object::flags
 
 void wearModel(Object* o, ModelDef* def) {
     o->draw = DrawModel;

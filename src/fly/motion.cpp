@@ -1,10 +1,7 @@
 // Sound effects, the camera, moving all objects, behaviours, steering towards a target, and what is in view.
-#include "world.h"
+#include "pilot.h"
 
 #include <algorithm>
-
-#include "functions.h"
-#include "pilot.h"
 
 namespace fly {
 
@@ -177,20 +174,20 @@ void followInCanyon(Camera* c) {
 // The ship first, as the others may move with it; then the camera, then all the rest. The ship is in one of the lists
 // too: without its motion record it is only put in its place there.
 void moveEverything() {
-    Ptr<Motion> shipMotion = nullptr;
+    Ptr<Motion> kept = nullptr;
     if (ship) {
         moveObject(ship, ship->motion);
         Player* pilot = static_cast<Player*>(ship->behaviour.get());
         keepInside(ship, &pilot->controls->unused);
         shipSpeed = (ship->motion->step.z << 15) / frameTime;
-        shipMotion = ship->motion;
+        kept = ship->motion;
         ship->motion = nullptr;
     }
     if (theCamera->step) call(theCamera->step, theCamera.get());
     moveObjects(as<Object>(objects));
     moveObjects(as<Object>(farObjects));
     moveObjects(as<Object>(cameraSpaceObjects));
-    if (ship) ship->motion = shipMotion;
+    if (ship) ship->motion = kept;
 }
 
 void moveObjects(Object* first) {

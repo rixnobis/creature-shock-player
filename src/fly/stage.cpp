@@ -18,10 +18,7 @@ constexpr i32 ClockPerTime = 36;  // the machine's clock (1193180 Hz) runs this 
 constexpr i32 FirstFrame = 0x444;
 constexpr i32 LongestFrame = 0x4000;
 
-FLY_VAR(Ptr<Motion>, shipMotion, 0x75378);
-FLY_VAR(Ptr<Collider>, shipCollider, 0x7537c);
 FLY_VAR(Ptr<Script>, waves, 0x75384);
-FLY_VAR(u32, frameCount, 0x7538c);
 FLY_VAR(Ptr<Behaviour>, canyonCamera, 0xbfd44);
 FLY_VAR(Picture, starPicture, 0xbfd3c);
 FLY_VAR(Backdrop, canyonBackdrop, 0x79b04);

@@ -9,7 +9,6 @@ namespace {
 
 constexpr u32 ScreenVertices = 0xdf0dc, ViewVertices = 0xd3b30;
 
-
 template <class F>
 void forEachMesh(ModelDef* def, F f) {
     for (u32 i = 0; i < def->meshCount; i++)

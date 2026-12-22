@@ -45,7 +45,6 @@ struct DrawList {
 // Drawn in the order distant, models and sprites (merged by depth), overlay. A model may ask for any of them.
 enum DrawLayer { ModelLayer, SpriteLayer, DistantLayer, OverlayLayer };
 
-
 FLY_VAR(Ptr<ModelDef>, canyonModels, 0x75660);  // 37 of them
 FLY_VAR(Ptr<ModelDef>, otherModels, 0x756f4);   // 37 too
 FLY_VAR(Ptr<ModelDef>, canyonModels2, 0x87bf8);  // the same canyon models again
@@ -69,7 +68,6 @@ FLY_VAR(i32, celOfShip, 0x759ee);    // [7][7]
 FLY_VAR(Vec, cameraAngle, 0xc0ea4);
 FLY_VAR(i32, modelVertexCount, 0xd2b80);
 FLY_VAR(i32, turnedVertexCount, 0xd2b84);
-FLY_VAR(i32, modelQuadCount, 0xd2b88);
 FLY_VAR(i32, facingQuadCount, 0xd2b8c);
 FLY_VAR(i32, quadFacing, 0xd2b90);  // [1000]
 FLY_VAR(Vec, viewVertices, 0xd3b30);
@@ -82,16 +80,12 @@ FLY_VAR(u32, drawItemCount, 0xe0d1c);
 FLY_VAR(DrawItem, drawItems, 0xe0d20);            // [MaxDrawItems]
 FLY_VAR(i32, modelDepth, 0xe1e60);
 FLY_VAR(u32, faceNodeCount, 0xe1e68);
-FLY_VAR(i32, modelBrightness, 0xe1e6c);
 FLY_VAR(i32, bucketDepth, 0xe1e70);
 FLY_VAR(u32, bucketSetCount, 0xe1e78);
-FLY_VAR(u32, modelVariant, 0xe1e80);
 FLY_VAR(Ptr<u8>, paletteOfColour, 0xe1e88);  // palette index of a 5:5:5 colour
-FLY_VAR(i32, modelUnknown14, 0xe1e8c);
 FLY_VAR(Ptr<ModelDef>, drawnModel, 0xe1e90);
 FLY_VAR(Vec, modelSun, 0xe1eb8);       // sunDirection seen from the object
 FLY_VAR(Ptr<LightRange>, lightRange, 0xe1ec8);
-FLY_VAR(u8, modelMarked, 0xe1ecc);
 
 // Where a store is full the game goes on with address 0 and writes there.
 template <class T>
