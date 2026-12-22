@@ -112,9 +112,16 @@ void Audio::stopMusic() {
     music_.stop();
 }
 
-void Audio::setMusicDevice(MusicDevice d, const std::string& font) {
+bool Audio::setMusicDevice(MusicDevice d, const std::string& font) {
+    if (deviceSet_ && d == deviceAsked_ && (d != MusicDevice::SoundFont || font == fontAsked_)) return true;
+    deviceAsked_ = d;
+    fontAsked_ = font;
+    auto synth = Music::makeSynth(data_, d, font);
+    bool ok = deviceSet_ = synth != nullptr;
+    if (!ok) synth = Music::makeSynth(data_, d = MusicDevice::SoundBlaster);
     std::lock_guard g(lock_);
-    music_.setDevice(d, font);
+    music_.setDevice(d, synth);
+    return ok;
 }
 
 std::string Audio::musicName() {

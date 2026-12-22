@@ -50,6 +50,7 @@ void Settings::load(const std::string& path) {
         if (key == "sound") sound = std::clamp(v, 0, 15);
         if (key == "music") music = std::clamp(v, 0, 15);
         if (key == "language") language = std::clamp(v, 0, 5);
+        if (key == "ultrasound" && v != 0) device = MusicDevice::UltraSound;  // versions 0.1.x
         if (key == "device") device = (MusicDevice)std::clamp(v, 0, 2);
         if (key == "squarepixels") squarePixels = v != 0;
         if (key == "map") map = std::clamp(v, 0, 2);
@@ -60,8 +61,9 @@ void Settings::save(const std::string& path) const {
     std::ofstream f(path);
     f << "difficulty " << difficulty << "\ncheckpoint " << checkpoint << "\nsound " << sound << "\nmusic " << music
       << "\nlanguage " << language << "\ndevice " << (int)device << "\nsquarepixels " << squarePixels << "\nmap " << map << "\n";
-    if (!soundFont.empty()) f << "soundfont " << soundFont << "\n";
     for (const std::string& folder : folders) f << "folder " << folder << "\n";
+    // Last, because versions 0.1.x stop reading here.
+    if (!soundFont.empty() && soundFont.find('\n') == std::string::npos) f << "soundfont " << soundFont << "\n";
 }
 
 // ---- the story ----

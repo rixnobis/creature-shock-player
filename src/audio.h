@@ -29,7 +29,8 @@ class Audio {
 
     void playMusic(const std::string& name);
     void stopMusic();
-    void setMusicDevice(MusicDevice d, const std::string& font = {});
+    // Falls back to the Sound Blaster and returns false when the device cannot be had.
+    bool setMusicDevice(MusicDevice d, const std::string& font = {});
     MusicDevice musicDevice() const { return music_.device(); }
     std::string musicName();
     void playCd(int disc, int track);
@@ -60,6 +61,9 @@ class Audio {
     Bytes videoBlock_;         // the VOC block being put together
     double videoPos_ = 0;
     Music music_;
+    bool deviceSet_ = false;  // what follows is in use
+    MusicDevice deviceAsked_ = MusicDevice::SoundBlaster;
+    std::string fontAsked_;
     const GameData& data_;
     std::vector<int16_t> cd_;
     size_t cdPos_ = 0;
