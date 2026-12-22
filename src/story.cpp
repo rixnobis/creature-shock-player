@@ -94,11 +94,16 @@ void Story::mission(int now) {
         if (save) save();
         now++;
     };
-    // The flight missions, 1 and 3, are not in this player yet: they count as won.
     if (now == 1) {
         reel(2);
+        if (!fly(0)) return ending(1);
         reached(1);
     }
+    auto fly = [&](int stage) {
+        if (flightAvailable(program_, host_.data)) return runFlight(host_, program_, stage, set_.difficulty);
+        SDL_Log("flying mission %d: files missing", stage + 1);
+        return true;
+    };
     LevelStats stats;
     auto walk = [&](int n) {
         LevelRun run(host_, program_, set_.difficulty, n);
@@ -126,6 +131,7 @@ void Story::mission(int now) {
     }
     if (now == 3) {
         reel(5);
+        if (!fly(1)) return ending(3);
         reached(3);
     }
     if (now == 4) {
