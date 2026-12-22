@@ -67,7 +67,8 @@ class Host {
     std::function<void()> panels;  // extra windows
     bool showDebug = false;
     bool running() const { return game_; }
-    void drawIdle();  // one interface frame while no game is running
+    void drawIdle();
+    void reset();  // forget what the game that was left had going on  // one interface frame while no game is running
     void toggleSound();
     void toggleMusic();
     void applyVolumes();

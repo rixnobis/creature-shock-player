@@ -211,19 +211,15 @@ class Player {
                 host.drawIdle();
                 if (std::function<void()> job = std::move(job_)) {
                     job_ = nullptr;
+                    host.reset();
                     host.scr.clear();
                     apply();
-                    host.flushInput();
                     job();
+                    host.reset();
                 }
             } catch (Leave) {
+                host.reset();
             }
-            if (!host.scr.px.empty() && !level) {
-                audio.stopSounds();
-                audio.stopMusic();
-                audio.stopCd();
-            }
-            host.captureMouse(false);
         }
     }
 

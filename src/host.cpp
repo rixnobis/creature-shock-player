@@ -391,6 +391,17 @@ void Host::drawFrame(bool game) {
         SDL_ShowCursor();
 }
 
+void Host::reset() {
+    endFlash();
+    captureMouse(false);
+    pauseKey_ = false;
+    flushInput();
+    audio.stopSounds();
+    audio.stopMusic();
+    audio.stopCd();
+    audio.pause(false);
+}
+
 void Host::drawIdle() {
     drawFrame(false);
     clock_ = due_ = (double)SDL_GetTicksNS() / 1e6;

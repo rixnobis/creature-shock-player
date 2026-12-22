@@ -27,7 +27,7 @@ class Story {
     void play();               // the whole game, from the first logo; never returns
     void mission(int first);   // from mission 1-5 until the player loses or the game ends
 
-    bool video(const std::string& name);  // one .AVS file; true when the player ended the sequence
+    bool video(const std::string& name, bool silent = false);  // one .AVS file; true when the player ended the sequence
     bool reel(int n);                     // INTRO/INTn_0.AVS and on; true when the player ended it
     void ending(int n);
 
@@ -46,7 +46,6 @@ class Story {
     const Program& program_;
     Settings& set_;
     int mission_ = 1;
-    bool ownVoice_ = false;  // the video's own sound gives way to a translated voice
     std::vector<Image> font_;
     std::vector<std::string> lines_;
     Palette before_{};  // colours outside the menu, put back at its end
