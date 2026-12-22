@@ -51,7 +51,7 @@ Aim courseInSpace(const Vec& at) {
         if (std::abs(w.x) > view.halfWidth + 500 || std::abs(w.y) > view.halfHeight + 500) continue;
         if (i32 cost = dz + across * 2; cost < best) {
             best = cost;
-            c = {w.x, w.y, std::max(std::abs(dx), std::abs(dy)) < k.radius + 300};
+            c = {w.x, w.y, true};
         }
     }
     if (awayX || awayY) {
@@ -69,9 +69,24 @@ Aim courseInCanyon(const Vec& at) {
     if (!t) return {at.x, at.y, false};
     const Track* next = leadsOut(t->next[0], known) ? t->next[0] : t->next[1];
     if (!next) next = t->next[0];
+    const bool atFork = (t->flags & 3) == 1;
     Vec goal = t->pos;
-    if (next && at.z > t->pos.z - 2000) goal = next->pos;
+    if (next && (atFork || at.z > t->pos.z - 2000)) goal = next->pos;
+    if (next && (next->flags & 3) == 1) goal.x += (leadsOut(next->next[0], known) ? -1 : 1) * 2500;
+    // Something stands in the way: around it, first on one side, then on the other.
+    static i32 farthest, waited, around, tries, side = 1;
+    if (at.z > farthest + 200 || at.z < farthest - 20000) {
+        if (at.z > farthest + 280) tries = 0;
+        farthest = at.z;
+        waited = 0;
+    } else if (around <= 0 && ++waited > 15) {
+        waited = 0;
+        around = 30 * ++tries;  // further out each time
+        side = -side;
+    }
+    if (--around > 0 && !atFork) return {at.x + side * 2000, goal.y, true};
     Aim c{goal.x, goal.y, true};
+    if (atFork) return c;
     for (Ptr<Node> n = (&colliderLists)[Enemies]; n; n = n->next) {
         const Collider& k = *reinterpret_cast<Collider*>(n.get());
         if (!k.object) continue;
@@ -92,9 +107,15 @@ Steer autopilot() {
     auto way = [](i32 d) { return d > 250 ? 1 : d < -250 ? -1 : 0; };
     // The ship slides on for a moment after the mouse has come to rest.
     const Vec& speed = ship->motion->speed;
-    return {way(c.x - at.x - speed.x / 8), way(c.y - at.y - speed.y / 8), c.fire};
+    // Mouse down is nose up, and y points down.
+    return {way(c.x - at.x - speed.x / 8), -way(c.y - at.y - speed.y / 8), c.fire};
 }
 
-i32 shieldLeft() { return ship && ship->colliders ? ship->colliders->health : 0; }
+void keepShieldUp() {
+    static i32 full;
+    if (!ship || !ship->colliders || (player->flags & 1)) return;
+    full = std::max(full, ship->colliders->health);
+    ship->colliders->health = full;
+}
 
 }  // namespace fly
