@@ -77,7 +77,12 @@ class FmSynth : public MusicSynth {
         for (int i = 0; i < n; i++) {
             int16_t s[2];
             OPL3_GenerateResampled(&chip_, s);
-            for (int c = 0; c < 2; c++, out++) *out = (int16_t)std::clamp(*out + s[c] * 2, -32768, 32767);
+            for (int c = 0; c < 2; c++, out++) {
+                // Many of the chip's waves are only above zero. A sound card has a capacitor behind it that takes the middle away.
+                const float in = (float)(s[c] * 2);
+                level_[c] += (in - level_[c]) * 0.001f;
+                *out = (int16_t)std::clamp(*out + (int)(in - level_[c]), -32768, 32767);
+            }
         }
     }
 
@@ -90,6 +95,7 @@ class FmSynth : public MusicSynth {
         const uint8_t* ins = nullptr;
     };
     opl3_chip chip_;
+    float level_[2] = {};  // the middle of each side
     Bytes bank_;
     std::array<int, 16> program_{};
     std::array<Voice, 9> voices_{};
