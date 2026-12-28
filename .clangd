@@ -1,0 +1,10 @@
+# compile_flags.txt has the flags. clangd would take a .h for C.
+If:
+  PathMatch: .*\.h
+CompileFlags:
+  Add: [-xc++-header]
+---
+If:
+  PathMatch: .*\.c
+CompileFlags:
+  Add: [-std=c11]
