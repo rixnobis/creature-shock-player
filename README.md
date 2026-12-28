@@ -80,6 +80,8 @@ make
 
 **Windows**: open `vsprojects/crshock.slnx` in Visual Studio 2026 and build.
 
+clangd works without setting anything up once the submodules are there: `compile_flags.txt` has the flags.
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE). SDL, Dear ImGui and [Nuked-OPL3](https://github.com/nukeykt/Nuked-OPL3) are
